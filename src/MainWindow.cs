@@ -56,7 +56,7 @@ namespace PairDesk {
             toastTimer.Tick+=(s,e)=>{toastTimer.Stop();ToastBox.Visibility=Visibility.Collapsed;};
             draftTimer.Tick+=(s,e)=>{draftTimer.Stop();if(LoadedProject&&!Switching)C.Save();};
             C.Updated=()=>{RefreshAll(true);};
-            C.ProgressChanged=()=>{DrawProgress();DrawRoster();if(Tab==2)DrawTrayContent();};
+            C.ProgressChanged=()=>{DrawProgress();DrawRoster();DrawMessages(true);if(Tab==2)DrawTrayContent();};
             Timer.Tick+=async(s,e)=>{tick++;DrawProgress();if(tick%5==0&&LoadedProject&&!Switching&&!C.Scanning)await Rescan(false);};
             SizeChanged+=(s,e)=>ArrangePanels();
             StateChanged+=(s,e)=>{Root.Margin=WindowState==WindowState.Maximized?new Thickness(6):new Thickness(0);};
@@ -129,7 +129,8 @@ namespace PairDesk {
             ScrollBottom.Margin=Ui.M(0,0,0,12);ScrollBottom.Visibility=Visibility.Collapsed;
             FeedScroll.ScrollChanged+=(s,e)=>ScrollBottom.Visibility=FeedScroll.ScrollableHeight-FeedScroll.VerticalOffset>200?Visibility.Visible:Visibility.Collapsed;
             var foot=Ui.Col();MainArea.Put(foot.Space(22,0,22,14),0,2);
-            Activity=Ui.T("",12,Ui.Blue,true);
+            Activity=Ui.T("",12,Ui.Blue,true,true);
+            Activity.MaxWidth=380;
             BusyBox=Ui.Box(Ui.Row(Ui.Dot("#4A75EE",7),Activity.Space(8)),Ui.Light,9,Ui.M(12,8,12,8)).Space(0,2,0,8);
             BusyBox.Visibility=Visibility.Collapsed;foot.Children.Add(BusyBox);
             Composer=Ui.G("*","a,a,a");var border=Ui.Box(Composer,Ui.White,15,Ui.M(11,7,11,10),"#D7DFED");foot.Children.Add(border);
@@ -325,6 +326,11 @@ namespace PairDesk {
                 bool ready=a.Cli?Clients.Locate(a.Provider)!=null:a.HasKey||IsLocalAgent(a);
                 var caption=busy?"回复中":!a.Enabled||!inGroup?(ready?"未加入":"待配置"):a.Cli?"CLI":ready?"API":"待配置";
                 var dotColor=busy?"#FBC073":!a.Enabled||!inGroup?"#8A98B6":ready?"#66D2AF":"#EDB36D";
+                var turn=C.CurrentRound==null?null:C.CurrentRound.FirstOrDefault(x=>x.AgentId==a.Id);
+                if(turn!=null){
+                    caption=turn.Status;
+                    dotColor=caption=="失败"?"#FF948F":caption=="排队中"?"#ACBEDA":turn.ReplyId==null?"#FBC073":"#66D2AF";
+                }
                 r.Put(Ui.Row(Ui.Dot(dotColor,6),Ui.T(caption,11,"#ACBEDA").Space(5)),2);
                 var btn=Ui.Btn(r,()=>{if(!inGroup||!a.Enabled||!ready)EditAgent(a);else InsertMention(a.Name);},"",Ui.White,"",a.Name+" · "+a.Provider+" · 右键设置助手").Padded(9,6);
                 btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;

@@ -219,6 +219,10 @@ namespace PairDesk {
             Click(main.SendButton);while(ctl.Busy)await Task.Delay(50);
             Pass(main.Input.Text.Length==0&&ctl.Files.Count==0,"Send control submits once and clears accepted draft");
             Pass(log.SequenceEqual(new[]{"Codex","Claude","产品评审"})&&prompts[1].Contains("明确的完成反馈")&&prompts[2].Contains("执行条件"),"Three agents see preceding replies in order");
+            var firstRound=ctl.Active.Messages.Last(x=>x.Round!=null);
+            Pass(firstRound.Round.Select(x=>x.Name).SequenceEqual(log)&&firstRound.Round.All(x=>x.Status=="已回复"&&ctl.Active.Messages.Any(y=>y.Id==x.ReplyId&&y.Request==firstRound.Id)),"Round links preserve order and match replies");
+            Click(FindBtn(main,"Claude · 已回复 ›"));await WaitUi();
+            Pass(main.ExpandedMessages.Contains(firstRound.Round[1].ReplyId),"Click opens the correct reply");
             main.ToastBox.Visibility=Visibility.Collapsed;
             main.Expanded.Add("Assets/Scripts");main.DrawTray();await WaitUi();main.FeedScroll.ScrollToHome();await WaitUi();Capture(main,"group-chat");
             log.Clear();await ctl.Ask("@产品评审 请给出一个用例。");
@@ -233,6 +237,7 @@ namespace PairDesk {
             ctl.Active.Level=1;
             ctl.Active.Mode=2;ctl.Attach(rel,1,5);await ctl.Ask("@Codex 只改委托成功的提示文字，其他人复核。");
             var m=ctl.Active.Messages.First(x=>x.Proposal!=null);
+            Pass(ctl.Active.Messages.Last(x=>x.Round!=null).Round.Select(x=>x.Status).SequenceEqual(new[]{"已提议","已复核","已复核"}),"Proposal and review roles");
             Pass(m.Proposal.Reviewed==2&&m.Proposal.Need==2&&m.Proposal.Diff.Added==1&&m.Proposal.Diff.Removed==1,"Proposal routed to both reviewers");
             Pass(File.ReadAllBytes(full).SequenceEqual(Util.Utf.GetBytes(original)),"No write before consent");
             Reject(()=>ctl.Decide(m,true,false),"Server rejects unconfirmed application");
@@ -268,10 +273,17 @@ namespace PairDesk {
             var shortPart=new Attachment{Path=rel,Text="public static class TradeTip"};
             Reject(()=>CompareText.Parse(mix,shortPart,edit,"测试",1),"Edit outside selected lines refused");
             ctl.Active.Mode=0;ctl.Send=async(a,s,p,l,t,c)=>{await Task.Delay(15000,c);return new Answer{Text="late"};};
-            var task=ctl.Ask("取消测试");ctl.Stop();await task;
+            var task=ctl.Ask("取消测试");
+            Pass(ctl.CurrentRound[0].Status=="回复中"&&ctl.CurrentRound[1].Status=="排队中"&&ctl.Progress.Contains("下一位"),"Live queue and next member");
+            ctl.Stop();await task;
+            Pass(ctl.CurrentRound==null&&ctl.Active.Messages.Last(x=>x.Round!=null).Round.Select(x=>x.Status).SequenceEqual(new[]{"已停止","已跳过","已跳过"}),"Cancellation distinguishes stopped and skipped");
             Pass(!ctl.Busy&&ctl.Active.Messages.Last().Kind=="notice"&&!ctl.Active.Messages.Any(x=>x.Text=="late"),"Cancellation suppresses late reply");
+            ctl.Send=(a,s,p,l,t,c)=>{if(a.Name=="Claude")throw new UserError("模拟错误");return Task.FromResult(new Answer{Text="收到"});};
+            await ctl.Ask("单个成员失败测试");
+            Pass(ctl.Active.Messages.Last(x=>x.Round!=null).Round.Select(x=>x.Status).SequenceEqual(new[]{"已回复","失败","已回复"}),"One failure does not hide later replies");
             ctl.Save();ctl.SaveSettings();
             var reload=new Controller(ctl.Store.Folder);await reload.Open(folder);
+            Pass(reload.Active.Messages.First(x=>x.Round!=null).Round[1].ReplyId==firstRound.Round[1].ReplyId,"Reply links survive reload");
             Pass(reload.Active.Messages.Count==ctl.Active.Messages.Count&&reload.Members().Count==3,"Conversation and membership survive reload");
             main.ToastBox.Visibility=Visibility.Collapsed;
             main.Width=940;main.Height=660;main.Tab=0;main.DrawTray();await WaitUi();Capture(main,"compact");

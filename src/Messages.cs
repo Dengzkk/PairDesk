@@ -70,7 +70,7 @@ namespace PairDesk {
                     var original=C.Active.Messages.FirstOrDefault(x=>x.Id==m.Request);
                     if(original!=null)info.Put(Ui.Btn("重新编辑",()=>{if(Input.Text.Trim().Length>0){Notify("请先处理当前草稿。");return;}Input.Text=original.Text;Input.Focus();if(original.File!="")Notify("请重新核对并选择附件。");},"",Ui.Blue).Padded(5,0),2);
                 }
-                var box=Ui.Box(info,err?"#FFF1F0":"",9,Ui.M(10,7,10,7));box.HorizontalAlignment=HorizontalAlignment.Center;return box.Space(0,3,0,18);
+                var box=Ui.Box(info,err?"#FFF1F0":"",9,Ui.M(10,7,10,7));box.Uid=m.Id;box.HorizontalAlignment=HorizontalAlignment.Center;return box.Space(0,3,0,18);
             }
             var row=Ui.G(mine?"*,a,a":"a,a,*");
             var stack=Ui.Col();stack.MaxWidth=Math.Max(230,Math.Min(775,(MainArea.ActualWidth>0?MainArea.ActualWidth:690)-132));row.Tag=stack;
@@ -127,6 +127,24 @@ namespace PairDesk {
             var itemCopy=new MenuItem{Header="复制消息"};itemCopy.Click+=(s,e)=>Ui.ToClipboard(m.Text);context.Items.Add(itemCopy);
             var itemReply=new MenuItem{Header="引用消息"};itemReply.Click+=(s,e)=>Quote(m);context.Items.Add(itemReply);wrap.ContextMenu=context;
             stack.Children.Add(wrap);
+            if(mine&&m.Round!=null){
+                var trail=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
+                foreach(var member in m.Round){
+                    string label=member.Name+" · "+member.Status;
+                    if(String.IsNullOrEmpty(member.ReplyId)){
+                        bool active=C.CurrentRound==m.Round&&member.AgentId==C.ActiveAgent;
+                        trail.Children.Add(Ui.T(label,12,active?Ui.Blue:Ui.Muted,active).Space(10,6,4,3));
+                    }else{
+                        var link=Ui.Btn(label+" ›",()=>{
+                            var reply=C.Active.Messages.FirstOrDefault(x=>x.Id==member.ReplyId&&x.Request==m.Id);
+                            if(reply!=null)JumpTo(reply);else Notify("这条回复已不在当前记录中。");
+                        },Ui.Light,member.Status=="失败"?Ui.Red:Ui.Blue).Padded(8,3);
+                        link.MinHeight=24;
+                        trail.Children.Add(link.Space(5,3,0,0));
+                    }
+                }
+                stack.Children.Add(trail.Space(0,3));
+            }
             row.Put(stack.Space(mine?0:11,0,mine?11:0),1);
             return row.Space(0,0,0,22);
         }

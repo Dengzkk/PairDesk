@@ -141,7 +141,11 @@ namespace PairDesk {
         public long At=DateTime.UtcNow.Ticks;
         public string Title="",Detail="",Kind="info";
     }
+    public class RoundMember {
+        public string AgentId,Name,ReplyId,Status="排队中";
+    }
     public class Message {
+        public List<RoundMember> Round;
         public string Id=Util.Id(),Sender="",Name="",Color="",Text="",Kind="chat",Mode="",Quote="",Source="",Request="",File="",Model="";
         public long At=DateTime.UtcNow.Ticks;
         public Proposal Proposal;

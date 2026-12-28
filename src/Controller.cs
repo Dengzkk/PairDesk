@@ -16,6 +16,7 @@ namespace PairDesk {
         public Room Active {get{return State.Rooms.First(x=>x.Id==State.Current);}}
         public CancellationTokenSource Running;
         public string ActiveAgent="",Progress="";
+        public List<RoundMember> CurrentRound;
         public DateTime StartTime;
         public bool Busy {get{return Running!=null;}}
         public bool Scanning;
@@ -67,6 +68,10 @@ namespace PairDesk {
                 Util.Require(saved.Path.Equals(next.Root,StringComparison.OrdinalIgnoreCase)&&saved.Rooms.Count>0,"工作区记录与当前目录不一致。");
                 if(!saved.Rooms.Any(x=>x.Id==saved.Current))saved.Current=saved.Rooms[0].Id;
                 State=saved;Project=next;Files.Clear();
+                foreach(var m in saved.Rooms.SelectMany(r=>r.Messages).Where(m=>m.Round!=null))
+                    foreach(var member in m.Round)
+                        if(member.Status=="排队中"||member.Status=="回复中"||member.Status=="拟改中"||member.Status=="复核中")
+                            member.Status="已中断";
                 Settings.Workspace=next.Root;
                 if(!next.Personal) {
                     Settings.Recent.RemoveAll(p=>String.Equals(p,next.Root,StringComparison.OrdinalIgnoreCase));
@@ -223,6 +228,7 @@ namespace PairDesk {
             var notes=new List<string>();
             Proposal plan=null;
             var cts=Running=new CancellationTokenSource();
+            CurrentRound=request.Round=agents.Select(a=>new RoundMember{AgentId=a.Id,Name=a.Name}).ToList();
             room.Messages.Add(request);room.Draft="";room.QuoteId="";Files.Clear();
             room.Log("已接收指令",request.Mode+" · "+String.Join(" → ",agents.Select(a=>a.Name))+" · "+attachments.Count+" 个附件");
             try {
@@ -230,9 +236,12 @@ namespace PairDesk {
                 for(int idx=0;idx<agents.Count;idx++){
                     cts.Token.ThrowIfCancellationRequested();
                     var a=agents[idx];
+                    var member=request.Round[idx];
+                    member.Status=mode==2&&idx==0?"拟改中":mode!=0?"复核中":"回复中";
                     string stage=mode==2?(idx==0?"propose":"review"):mode==1?"reviewChat":"chat";
                     string caption=stage=="propose"?"正在拟改":stage=="review"||mode==1?"正在评审":"正在回复";
                     StartTime=DateTime.UtcNow;ActiveAgent=a.Id;Progress=a.Name+" "+caption+"    "+(idx+1)+" / "+agents.Count;
+                    if(idx+1<agents.Count)Progress+="   ·   下一位 "+agents[idx+1].Name;
                     room.Log(caption+" · "+a.Name,a.Provider+" · "+(a.Model==""?"默认模型":a.Model));
                     ProgressChanged();
                     try{
@@ -248,6 +257,8 @@ namespace PairDesk {
                             msg.Kind="review";plan.Reviewed++;notes.Add(a.Name+"  "+answer.Text);plan.Review=String.Join("\n\n",notes);
                         }
                         room.Messages.Add(msg);
+                        member.ReplyId=msg.Id;
+                        member.Status=stage=="review"?"已复核":stage=="propose"?(plan.Edits.Count==0?"无改动":"已提议"):"已回复";
                         calls.Add(a.Name+"  "+msg.Text);
                         room.Log("已回复 · "+a.Name,(answer.Milliseconds/1000.0).ToString("0.0")+" 秒 · "+answer.Model+(answer.Tokens>0?" · "+answer.Tokens+" tokens":""),"success");
                         Save();Updated();
@@ -257,6 +268,7 @@ namespace PairDesk {
                         string err=Util.Message(ex);
                         room.Log("未完成 · "+a.Name,err,"error");
                         room.Messages.Add(new Message{Sender="system",Name=a.Name,Text=a.Name+" · "+err,Kind="error",Request=request.Id});
+                        member.Status="失败";member.ReplyId=room.Messages.Last().Id;
                         Save();Updated();
                         if(stage=="propose")break;
                     }
@@ -265,7 +277,9 @@ namespace PairDesk {
                 room.Messages.Add(new Message{Sender="system",Kind="notice",Text="本次已停止，没有写入项目文件。"});room.Log("已停止本轮","保留已收到的回复。");
             }finally{
                 if(plan!=null&&plan.Diff!=null&&plan.Reviewed!=plan.Need)plan.Status="incomplete";
-                Progress="";ActiveAgent="";Running=null;cts.Dispose();Save();Updated();
+                foreach(var member in request.Round.Where(x=>x.ReplyId==null))
+                    member.Status=member.Status=="排队中"?"已跳过":"已停止";
+                CurrentRound=null;Progress="";ActiveAgent="";Running=null;cts.Dispose();Save();Updated();
             }
         }
     }
