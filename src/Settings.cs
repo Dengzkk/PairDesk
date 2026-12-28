@@ -1,0 +1,297 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace PairDesk {
+    public partial class MainWindow {
+        internal void GroupDialog(Room room) {
+            C.EnsureFree();if(!LoadedProject)return;
+            var dialog=new Sheet(this,room==null?"新建群聊":"群聊设置",560,665);
+            var name=Ui.Field(room==null?"":room.Title);name.MaxLength=38;
+            dialog.Field("群聊名称",Ui.Placeholder(name,"例如  下一版交易界面"));
+            var order=room==null?C.Enabled().Take(8).Select(a=>a.Id).ToList():C.Members(room).Select(a=>a.Id).ToList();
+            var top=Ui.G("*,a");top.Put(Ui.T("参与成员与发言顺序",13,Ui.Ink,true));
+            top.Put(Ui.LabelBtn("\uE710","添加助手",()=>{dialog.Close();EditAgent(null);},"",Ui.Blue),1);
+            dialog.Body.Children.Add(top);
+            dialog.Body.Children.Add(Ui.T("可选择 1–8 位助手。协作修改时第一位拟改，其他成员复核。@ 一位成员可临时指定拟改人。",12,Ui.Muted,false,true).Space(0,3,0,10));
+            var list=Ui.Col();dialog.Body.Children.Add(list);
+            Action draw=null;
+            draw=()=>{
+                list.Children.Clear();
+                var all=C.Settings.Agents.OrderBy(a=>order.Contains(a.Id)?order.IndexOf(a.Id):100).ToList();
+                foreach(var a in all){
+                    int idx=order.IndexOf(a.Id);
+                    var row=Ui.G("a,a,*,a,a,a");
+                    var enabled=new CheckBox{IsChecked=idx>=0,VerticalAlignment=VerticalAlignment.Center,IsEnabled=a.Enabled,ToolTip=a.Enabled?"加入此群":"请先到助手设置启用"};
+                    enabled.Click+=(s,e)=>{
+                        if(enabled.IsChecked==true){if(order.Count>=8){enabled.IsChecked=false;dialog.Fail("每组最多 8 位助手。");return;}order.Add(a.Id);}
+                        else order.Remove(a.Id);draw();
+                    };
+                    row.Put(enabled.Space(0,0,13));
+                    row.Put(Ui.Avatar(a.Name,a.Color,34),1);
+                    row.Put(Ui.Col(Ui.T(a.Name,14,Ui.Ink,true),Ui.T(a.Provider+(a.Enabled?"":" · 尚未启用"),11.5,Ui.Muted).Space(0,2)).Space(11),2);
+                    if(idx>=0){
+                        row.Put(Ui.T((idx+1).ToString(),12,Ui.Blue,true).Space(10,0,5),3);
+                        var up=Ui.Icon("\uE74A","提前发言",()=>{order.RemoveAt(idx);order.Insert(idx-1,a.Id);draw();},Ui.Muted,13);
+                        var down=Ui.Icon("\uE74B","稍后发言",()=>{order.RemoveAt(idx);order.Insert(idx+1,a.Id);draw();},Ui.Muted,13);
+                        up.IsEnabled=idx>0;down.IsEnabled=idx<order.Count-1;
+                        row.Put(up,4);row.Put(down,5);
+                    }else if(!a.Enabled)row.Put(Ui.Btn("配置",()=>{dialog.Close();EditAgent(a);},Ui.Light,Ui.Blue),5);
+                    list.Children.Add(Ui.Box(row,idx>=0?"#F4F7FF":Ui.White,10,Ui.M(13,11,12,11),idx>=0?"#DCE5FA":Ui.Line).Space(0,0,0,8));
+                }
+            };draw();
+            dialog.AddAction("取消",dialog.Close);
+            Action save=()=>{
+                try {
+                    C.EnsureFree();
+                    string n=name.Text.Trim();
+                    Util.Require(n.Length>0&&n.Length<=38,"请填写群名。");Util.CheckShare(n);
+                    Util.Require(order.Count>0&&order.Count<=8,"至少选择一位已启用的助手。");
+                    if(room==null){RememberDraft();C.NewRoom(n,order);UpdatingDraft=true;Input.Clear();UpdatingDraft=false;PageLimit=65;}
+                    else{room.Title=n;room.Members=order;C.Save();}
+                    dialog.Close();RefreshAll(true);Input.Focus();
+                }catch(Exception ex){dialog.Fail(Util.Message(ex));}
+            };
+            dialog.AddAction(room==null?"创建群聊":"保存群设置",save,true);
+            dialog.Loaded+=(s,e)=>{name.Focus();name.SelectAll();};dialog.ShowDialog();
+        }
+        internal void ManageAgents(){
+            C.EnsureFree();
+            var d=new Sheet(this,"管理助手",600,640);
+            d.Body.Children.Add(Ui.T("每位助手拥有独立的角色、模型和连接设置。使用同一模型也可以创建不同分工的成员。",13,Ui.Muted,false,true).Space(0,0,0,15));
+            foreach(var a in C.Settings.Agents){
+                var row=Ui.G("a,*,a");
+                row.Put(Ui.Avatar(a.Name,a.Color,39));
+                var caption=Ui.Row(Ui.T(a.Name,14,Ui.Ink,true),Ui.T(a.Enabled?"已启用":"未启用",11.5,a.Enabled?Ui.Green:Ui.Faint).Space(10));
+                var text=Ui.Col(caption,Ui.T(a.Provider+"  ·  "+(a.Model==""?"默认模型":a.Model),12,Ui.Muted).Space(0,3));
+                row.Put(text.Space(12,0,7),1);
+                row.Put(Ui.Glyph("\uE76C",14,Ui.Muted),2);
+                var btn=Ui.Btn(row,()=>{d.Close();EditAgent(a);},Ui.White,Ui.Ink,Ui.Line).Padded(14,13);
+                btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+                var slot=Ui.G("*,a");slot.Put(btn);
+                if(!a.Cli&&a.HasKey)slot.Put(Ui.Icon("\uE8C8","复制同一连接并新建角色",()=>{d.Close();EditAgent(null,a);},Ui.Blue).Space(7),1);
+                d.Body.Children.Add(slot.Space(0,0,0,9));
+            }
+            d.AddAction("关闭",d.Close);
+            d.AddAction("添加 API 助手",()=>{d.Close();EditAgent(null);},true);d.ShowDialog();
+        }
+        internal void EditAgent(Agent existing,Agent source=null){
+            C.EnsureFree();
+            bool create=existing==null;
+            Agent data=create?new Agent{Provider="DeepSeek",Model="deepseek-flash",Endpoint=Agent.DefaultUrl("DeepSeek"),Color=Agent.Colors[C.Settings.Agents.Count%Agent.Colors.Length]}:existing.Copy();
+            if(source!=null){
+                data.Name=UniqueName(source.Name.Length>17?source.Name.Substring(0,17):source.Name);
+                data.Model=source.Model;data.Provider=source.Provider;data.Endpoint=source.Endpoint;
+                data.Role="请独立复核上一位成员的结论，先寻找反例，再给出可验证的建议。";
+            }
+            Agent keyOwner=existing??source;
+            var d=new Sheet(this,source!=null?"复制连接 · 新建独立角色":create?"添加 API 助手":"设置助手 · "+existing.Name,620,807);
+            var name=Ui.Field(data.Name);name.MaxLength=22;name.Name="AgentName";
+            var provider=Ui.Options(Agent.Kinds,Array.IndexOf(Agent.Kinds,data.Provider));provider.Name="Provider";
+            var model=Ui.Field(data.Model);model.Name="ModelId";model.MaxLength=150;
+            var url=Ui.Field(data.Endpoint);url.Name="ServiceUri";
+            var password=new PasswordBox{MinHeight=36,MaxLength=4095,Name="Credential"};
+            var saveKey=new CheckBox{IsChecked=source==null&&!String.IsNullOrEmpty(data.Vault),Content="在此电脑记住密钥，使用当前 Windows 账户加密"};
+            var role=Ui.Field(data.Role,true);role.Height=78;role.MaxLength=1800;role.Name="Role";
+            var group=new CheckBox{IsChecked=LoadedProject&&(create||C.Active.Members.Contains(data.Id)||!data.Enabled),IsEnabled=LoadedProject,Content="加入当前群聊"};
+            var enabled=new CheckBox{IsChecked=create||data.Enabled||!data.HasKey&&!data.Cli,Content="启用助手"};
+            var top=Ui.G("1*,12,1*");
+            top.Put(Ui.Col(Ui.T("显示名称",13,Ui.Ink,true).Space(0,0,0,6),Ui.Placeholder(name,"例如  产品评审")));
+            top.Put(Ui.Col(Ui.T("接入方式",13,Ui.Ink,true).Space(0,0,0,6),provider),2);
+            d.Body.Children.Add(top.Space(0,0,0,13));
+            var colorRow=Ui.Row();var pic=Ui.Box(null);
+            colorRow.Children.Add(pic.Space(0,0,13));
+            Action colors=null;
+            colors=()=>{
+                pic.Child=Ui.Avatar(name.Text.Trim()==""?"A":name.Text.Trim(),data.Color,35);
+                while(colorRow.Children.Count>1)colorRow.Children.RemoveAt(1);
+                foreach(var col in Agent.Colors){
+                    var swatch=Ui.Box(Ui.Dot(Ui.Tone(col,true),17),"",14,new Thickness(4),data.Color==col?Ui.Tone(col,true):"");
+                    swatch.Width=29;swatch.Height=29;
+                    var btn=Ui.Btn(swatch,()=>{data.Color=col;colors();},"","","","头像颜色 "+col).Padded(1,0);
+                    colorRow.Children.Add(btn.Space(0,0,4));
+                }
+            };
+            name.TextChanged+=(s,e)=>pic.Child=Ui.Avatar(String.IsNullOrWhiteSpace(name.Text)?"A":name.Text.Trim(),data.Color,35);
+            colors();d.Body.Children.Add(colorRow.Space(0,0,0,12));
+            var endpoint=Ui.Col(Ui.T("API 地址",13,Ui.Ink,true).Space(0,0,0,6),Ui.Placeholder(url,"https://…/v1"));
+            var urlHint=Ui.T("",11.5,Ui.Muted,false,true).Space(0,4);
+            endpoint.Children.Add(urlHint);d.Body.Children.Add(endpoint.Space(0,0,0,12));
+            var modelTitle=Ui.T("模型 ID",13,Ui.Ink,true);
+            var modelHint=Ui.T("",11.5,Ui.Muted,false,true);
+            d.Body.Children.Add(Ui.Col(modelTitle.Space(0,0,0,6),Ui.Placeholder(model,"填写服务商的模型 ID"),modelHint.Space(0,4)).Space(0,0,0,12));
+            var keyBlock=Ui.Col();
+            var keyInfo=Ui.T("API 密钥",13,Ui.Ink,true);
+            keyBlock.Children.Add(keyInfo.Space(0,0,0,6));
+            keyBlock.Children.Add(password);keyBlock.Children.Add(saveKey.Space(0,8));
+            var note=Ui.T("不勾选时只在内存中使用，关闭应用即失效。",11.5,Ui.Muted,false,true);
+            keyBlock.Children.Add(note.Space(0,5));d.Body.Children.Add(keyBlock.Space(0,0,0,12));
+            d.Field("角色指令",Ui.Placeholder(role,"希望这位助手关注什么？例如，只复核风险与边界条件。"));
+            d.Body.Children.Add(Ui.Row(enabled,group.Space(25)).Space(0,0,0,10));
+            var info=Ui.T("",12,Ui.Muted,false,true);
+            d.Body.Children.Add(Ui.Box(info,Ui.Surface,8,Ui.M(11,9,11,9)));
+            string prior=data.Provider;bool changedEndpoint=false;
+            Action update=()=>{
+                var current=provider.SelectedItem as string;
+                if(current==null)return;
+                if(current!=prior) {
+                    prior=current;password.Clear();changedEndpoint=true;
+                    url.Text=Agent.DefaultUrl(current);model.Text=current=="DeepSeek"?"deepseek-flash":"";
+                }
+                bool cli=current=="Claude Code"||current=="Codex CLI";
+                endpoint.Visibility=keyBlock.Visibility=cli?Visibility.Collapsed:Visibility.Visible;
+                url.IsReadOnly=current=="DeepSeek";
+                url.Background=Ui.B(url.IsReadOnly?Ui.Surface:Ui.White);
+                modelTitle.Text=cli?"模型 ID（可留空）":"模型 ID";
+                modelHint.Text=cli?"留空时沿用本机客户端的模型。":current=="DeepSeek"?"deepseek-flash 使用 DeepSeek Flash 系列。":"模型名必须与服务商控制台显示的一致。";
+                urlHint.Text=current=="DeepSeek"?"官方固定地址。兼容网关请选择「OpenAI 兼容」。":current=="Anthropic Messages"?"默认追加 /messages，使用 x-api-key。":current=="OpenAI Responses"?"默认追加 /responses，使用 Bearer 认证。":"默认追加 /chat/completions，使用 Bearer 认证。";
+                keyInfo.Text=keyOwner!=null&&keyOwner.HasKey&&!changedEndpoint&&current==keyOwner.Provider?(source==null?"API 密钥（留空沿用）":"API 密钥（留空使用 "+source.Name+" 的同地址连接）"):"API 密钥";
+                note.Text=changedEndpoint&&keyOwner!=null&&keyOwner.HasKey?"地址或接口已变更。原密钥不会转交给新地址，请重新填写。":"不勾选时只在内存中使用，关闭应用即失效。";
+                info.Text=cli?"由本机独立命令行处理。需要客户端自身已配置可用的服务，不会自动读取桌面版登录。":
+                    "保存不会发送请求。点「试发问候」将向此服务发一次简短消息，可能计费。只发送测试问候，不发送群聊或文件。";
+            };
+            provider.SelectionChanged+=(s,e)=>update();
+            url.TextChanged+=(s,e)=>{if(password.Password.Length>0)password.Clear();changedEndpoint=keyOwner!=null&&(!String.Equals(url.Text.Trim().TrimEnd('/'),keyOwner.Endpoint,StringComparison.Ordinal)||(provider.SelectedItem as string)!=keyOwner.Provider);update();};
+            update();
+            Func<Agent> read=()=>{
+                var a=data.Copy();a.Name=name.Text.Trim();a.Model=model.Text.Trim();a.Provider=provider.SelectedItem as string;
+                a.Endpoint=a.Cli?"":url.Text.Trim().TrimEnd('/');a.Role=role.Text.Trim();a.Enabled=enabled.IsChecked==true;
+                if(a.Name=="")a.Name=UniqueName(a.Provider=="DeepSeek"?"DeepSeek":"助手");
+                bool same=keyOwner!=null&&keyOwner.Provider==a.Provider&&keyOwner.Endpoint==a.Endpoint;
+                string secret=password.Password;
+                if(!a.Cli&&secret==""&&same&&keyOwner.HasKey)secret=keyOwner.Secret();
+                a.SetKey(secret,saveKey.IsChecked==true);a.Validate(false);
+                Util.Require(!C.Settings.Agents.Any(x=>x.Id!=a.Id&&String.Equals(x.Name,a.Name,StringComparison.OrdinalIgnoreCase)),"已有同名助手，请换一个名称。");
+                if(a.Enabled&&!a.Cli)Util.Require(a.HasKey||Clients.Address(a).IsLoopback,"请输入 API 密钥，或取消勾选「启用助手」后先保存配置。");
+                return a;
+            };
+            if(!create){
+                var remove=d.AddAction("移除助手",()=>{
+                    if(MessageBox.Show(d,"移除 "+data.Name+" 的配置和本地密钥？各群历史发言会保留。","移除助手",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+                    C.Settings.Agents.Remove(existing);C.SaveSettings();
+                    if(LoadedProject){foreach(var r in C.State.Rooms)r.Members.Remove(existing.Id);C.Save();RefreshAll(false);}
+                    d.Close();
+                });remove.Foreground=Ui.B(Ui.Red);
+            }
+            var testBtn=d.AddAction("试发问候",null);
+            var testCancel=new CancellationTokenSource();
+            d.Closed+=(s,e)=>{testCancel.Cancel();password.Clear();};
+            testBtn.Click+=async(s,e)=>{
+                try{
+                    var temp=read();temp.Validate(true);
+                    string dest=temp.Cli?temp.Provider:Clients.Address(temp).Host;
+                    if(MessageBox.Show(d,"将向 "+dest+" 的 "+(temp.Model==""?"默认模型":temp.Model)+" 试发一条简短问候，可能消耗额度。继续吗？","测试连接",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+                    testBtn.IsEnabled=false;testBtn.Content="测试中…";d.Status.Foreground=Ui.B(Ui.Muted);d.Fail("等待模型服务回复…");
+                    var answer=await Clients.Send(temp,"你是连接测试助手。只返回简短中文，不使用工具。","请回复：连接成功。",0,60,testCancel.Token);
+                    d.Status.Foreground=Ui.B(Ui.Green);d.Fail("已收到 "+answer.Model+" 的回复 · "+Util.Compact(answer.Text,70));
+                }catch(Exception ex){d.Status.Foreground=Ui.B(Ui.Red);d.Fail(Util.Message(ex));}
+                finally{testBtn.IsEnabled=true;testBtn.Content="试发问候";}
+            };
+            d.AddAction("取消",d.Close);
+            d.AddAction(create?"创建助手":"保存助手",()=>{
+                try {
+                    if(!testBtn.IsEnabled){d.Fail("请先等连接测试完成。");return;}
+                    var a=read();
+                    if(LoadedProject&&group.IsChecked==true&&a.Enabled&&!C.Active.Members.Contains(a.Id))Util.Require(C.Active.Members.Count<8,"当前群已有 8 个成员名额，请先在群设置中调整。");
+                    if(create)C.Settings.Agents.Add(a);else C.Settings.Agents[C.Settings.Agents.IndexOf(existing)]=a;
+                    C.SaveSettings();
+                    if(LoadedProject){
+                        if(group.IsChecked==true&&a.Enabled){if(!C.Active.Members.Contains(a.Id))C.Active.Members.Add(a.Id);}
+                        else C.Active.Members.Remove(a.Id);
+                        C.Save();RefreshAll(false);
+                    }
+                    d.Close();Notify("已保存 "+a.Name+"。");
+                }catch(Exception ex){d.Status.Foreground=Ui.B(Ui.Red);d.Fail(Util.Message(ex));}
+            },true);
+            d.Loaded+=(s,e)=>{if(create)name.Focus();else if(!data.Cli&&!data.HasKey)password.Focus();else name.Focus();};
+            d.ShowDialog();
+        }
+        string UniqueName(string prefix){
+            int n=1;string candidate=prefix;
+            while(C.Settings.Agents.Any(a=>String.Equals(candidate,a.Name,StringComparison.OrdinalIgnoreCase)))candidate=prefix+(++n).ToString();
+            return candidate;
+        }
+        internal void OpenSettings(){
+            var d=new Sheet(this,"偏好设置",580,650);
+            var root=Ui.G("*,a");
+            root.Put(Ui.T(LoadedProject?(C.Project.Personal?"自由聊天 · 未绑定文件夹":C.Project.Root):"未选择工作区",13,Ui.Muted,false,true).Space(0,0,9));
+            root.Put(Ui.LabelBtn("\uE8B7","切换工作区",()=>{d.Close();WorkspaceChooser();},Ui.Light,Ui.Blue),1);
+            d.Field("当前工作区",root,"切换文件夹后，群聊和改动记录按工作区独立保存。");
+            var members=Ui.G("*,a");
+            members.Put(Ui.T(C.Settings.Agents.Count+" 位助手已配置，"+C.Enabled().Count+" 位已启用。",13,Ui.Muted));
+            var management=members.Put(Ui.LabelBtn("\uE716","管理助手",()=>{d.Close();ManageAgents();},Ui.Light,Ui.Blue),1);management.IsEnabled=!C.Busy;
+            d.Field("成员与 API",members);
+            var choices=Ui.Options(new[]{"小号 · 13","常规 · 14","默认 · 15","中号 · 16","大号 · 17","较大 · 18","特大 · 19"},C.Settings.Size-13);
+            var keys=Ui.Options(new[]{"Enter 发送，Shift + Enter 换行","Ctrl + Enter 发送，Enter 换行"},C.Settings.EnterSend?0:1);
+            var seconds=Ui.Field(C.Settings.Timeout.ToString());
+            var grid=Ui.G("*,14,*");
+            grid.Put(Ui.Col(Ui.T("消息字号",13,Ui.Ink,true).Space(0,0,0,5),choices));
+            grid.Put(Ui.Col(Ui.T("等待上限（秒 / 成员）",13,Ui.Ink,true).Space(0,0,0,5),seconds),2);d.Body.Children.Add(grid.Space(0,0,0,15));
+            d.Field("发送快捷键",keys);
+            var import=Ui.LabelBtn("\uE81C","导入已有群聊及结对记录",()=>{
+                try{
+                    int count=C.ImportHistory(true);RefreshAll(false);d.Status.Foreground=Ui.B(Ui.Green);d.Fail("导入 "+count+" 条新消息，已有内容不会重复导入。");
+                }catch(Exception ex){d.Fail(Util.Message(ex));}
+            },Ui.Surface,Ui.Blue,Ui.Line);
+            import.IsEnabled=LoadedProject&&!C.Busy;
+            var export=Ui.LabelBtn("\uE74E","导出当前群聊",ExportRoom,Ui.Surface,Ui.Blue,Ui.Line);
+            export.IsEnabled=LoadedProject&&!C.Busy;
+            d.Body.Children.Add(Ui.Row(import,export.Space(9)).Space(0,3,0,10));
+            d.Body.Children.Add(Ui.T("只读导入本项目 collab 中的记录，不自动发送给新助手。历史与差异在程序目录的 LocalData 中以明文保留，记住的密钥用当前 Windows 账户加密。",12,Ui.Muted,false,true));
+            d.AddAction("取消",d.Close);
+            d.AddAction("保存设置",()=>{
+                int value;if(!Int32.TryParse(seconds.Text,out value)||value<15||value>900){d.Fail("超时范围为 15 到 900 秒。");return;}
+                C.Settings.Size=13+choices.SelectedIndex;C.Settings.EnterSend=keys.SelectedIndex==0;C.Settings.Timeout=value;
+                C.SaveSettings();d.Close();if(LoadedProject)RefreshAll(false);
+            },true);
+            d.ShowDialog();
+        }
+        internal string Transcript(){
+            var r=C.Active;
+            var body=new System.Text.StringBuilder("# "+r.Title+"\n\n");
+            foreach(var m in r.Messages) {
+                body.Append("## ").Append(m.Name==""?"群通知":m.Name).Append(" · ").Append(new DateTime(m.At,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")).Append("\n\n");
+                if(m.Quote!="")body.Append("> ").Append(Util.Compact(m.Quote,650)).Append("\n\n");
+                body.Append(m.Text).Append("\n\n");
+                if(m.File!="")body.Append("相关文件  ").Append(m.File).Append("\n\n");
+                if(m.Proposal!=null) {
+                    body.Append(PlanStatus(m.Proposal)).Append("\n\n~~~diff\n");
+                    foreach(var row in m.Proposal.Diff.Rows)body.Append(row.Op).Append(" ").Append(row.Text).Append("\n");
+                    body.Append("~~~\n\n");
+                }
+            }
+            string text=body.ToString();Util.CheckShare(text);return text;
+        }
+        void ExportRoom() {
+            C.EnsureFree();
+            var dialog=new Microsoft.Win32.SaveFileDialog{Title="导出聊天和已显示的修改片段",Filter="Markdown 文件 (*.md)|*.md",DefaultExt=".md",AddExtension=true,
+                FileName="PairDesk-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".md",OverwritePrompt=true};
+            if(dialog.ShowDialog(this)!=true)return;
+            string file=Path.GetFullPath(dialog.FileName);
+            Util.Require(file.EndsWith(".md",StringComparison.OrdinalIgnoreCase)&&!File.Exists(file),"请选择新的 Markdown 文件，避免覆盖已有资料。");
+            string body=Transcript();
+            using(var fs=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                var bytes=Util.Utf.GetBytes(body);fs.Write(bytes,0,bytes.Length);fs.Flush(true);
+            }
+            Notify("聊天已导出，文件包含本群消息与提议中的改动片段。");
+        }
+        void Help(){
+            var d=new Sheet(this,"使用说明 · PairDesk",585,640);
+            Action<string,string> entry=(t,p)=>{d.Body.Children.Add(Ui.T(t,14,Ui.Ink,true).Space(0,0,0,4));d.Body.Children.Add(Ui.T(p,13,Ui.Muted,false,true).Space(0,0,0,15));};
+            entry("先组一个群","左下角「管理助手」可添加多个 API 助手。有密钥的 API 助手右边有复制按钮，可用同一接口创建不同角色。在群设置里勾选并调整顺序。直接发送会让成员依次回复，@名字 后加空格可点名。");
+            entry("群聊、评审、协作修改","群聊用于问答。评审用于对照代码和风险。协作修改时只附一个文件，@ 一位指定提议人，其他成员复核。查看完整差异并勾选确认后才会写入。不会自动编译或运行命令。");
+            entry("工作区和档位","从右侧挑选文件和行号。普通模式最多 4 份附件。档位决定上下文、附件和 API 输出预算，不代表精确费用。使用本机 CLI 或 API 都可能产生费用。");
+            entry("记录与隐私","只有发消息或确认连接测试才会请求模型。会发送问题、当前群近期非导入记录、引用、已选附件和本轮其他人的回复。收件人为群内选中的客户端或 API 服务。密钥只填在助手设置，切勿贴入对话或系统指令。");
+            entry("快捷键","Ctrl+N 新建群聊，Ctrl+O 切换工作区，Ctrl+K 搜索消息，Ctrl+B 显示或收起右侧栏，Ctrl+P 预览收件人与材料，Ctrl+, 打开设置。");
+            d.AddAction("知道了",d.Close,true);d.ShowDialog();
+        }
+    }
+}
