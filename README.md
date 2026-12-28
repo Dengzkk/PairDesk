@@ -11,7 +11,7 @@
 ## 三步开始
 
 1. 在安装了 .NET Framework 4.8 的 Windows 电脑上，把 [便携包](https://github.com/Dengzkk/PairDesk/releases/latest/download/PairDesk-Windows.zip) 解压到可写目录。保留同目录的 `PairDesk.exe.config`，双击 `PairDesk.exe`。
-2. 点 **设置 → 管理助手**，配置两位助手。可以分别连接不同服务，也可复制同一连接后给新成员设置不同职责。只想聊天时无需打开项目。
+2. 点 **设置 → 管理助手**，配置两位助手。可以分别连接不同服务，也可复制同一连接后给新成员设置不同职责。新群默认选择已配置的助手。只想聊天时一位助手就够，无需打开项目。
 3. 点 **讨论** 或按 `Ctrl + D`，选择最大轮数和调用上限，输入要解决的问题。按 `Ctrl + P` 核对接收者、用量上限和材料，再发送。
 
 > 城市贸易里，库存为零时怎么处理报价？请考虑玩家看到的提示、补货后的恢复逻辑和测试用例。
@@ -73,4 +73,4 @@
 .\PairDesk.Tests.exe ..\QA
 ```
 
-只运行离线逻辑测试时，可使用 `.\PairDesk.Tests.exe ..\QA --core`。测试截图和测试数据会写入指定的 QA 目录。
+只运行离线逻辑测试时，可使用 `.\PairDesk.Tests.exe ..\QA --core`。测试截图和测试数据会写入指定的 QA 目录。另有一项可选联网测试 `.\PairDesk.Tests.exe ..\QA --check-release`，只检查本仓库的最新正式版本。

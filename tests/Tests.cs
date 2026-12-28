@@ -115,6 +115,12 @@ namespace PairDesk {
             validate(await server);
         }
         static async Task Run(string[] args){
+            if(args.Contains("--check-release")){
+                ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+                var latest=await Community.Latest();
+                Pass(latest.Build>=0&&latest>=new Version("0.3.0"),"Application can discover the public stable release without credentials");
+                Console.WriteLine("Published version "+latest.ToString(3));return;
+            }
             await DiscussionTests();
             await TeamFeatures();
             if(args.Contains("--core")){
@@ -142,6 +148,9 @@ namespace PairDesk {
             File.WriteAllText(Path.Combine(folder,"Library","cached.cs"),"cache");
             File.WriteAllText(Path.Combine(folder,"README.md"),"# 示例项目\n这份文件只在本机预览。");
             var ctl=new Controller(Path.Combine(dir,"data"));
+            foreach(var fixture in ctl.Settings.Agents.Take(2)){
+                fixture.Provider="OpenAI 兼容";fixture.Endpoint="http://127.0.0.1:1/v1";fixture.Model="fixture";
+            }
             await ctl.Open(folder);
             Pass(ctl.Project.Index.Count==6&&!ctl.Project.Index.ContainsKey("Library/cached.cs"),"Sensitive names, contents and generated files excluded");
             Reject(()=>ctl.Project.Read("../hidden"),"Traversal not allowed");
@@ -211,8 +220,6 @@ namespace PairDesk {
                 Pass(s.IsVisible&&s.Status.Text.Contains("密钥"),"Previously entered key cannot follow a different service");
             });
             await TestSheet(()=>main.WorkspaceChooser(),s=>{Capture(s,"workspaces");Click(FindBtn(s,"取消"));});
-            var firstTwo=ctl.Settings.Agents.Take(2).ToList();
-            foreach(var member in firstTwo){member.Provider="OpenAI 兼容";member.Endpoint="http://127.0.0.1:1/v1";member.Model="fixture";}
             main.RefreshAll(false);
             await TestSheet(()=>main.GroupDialog(ctl.Active),s=>{Capture(s,"group-settings");Click(FindBtn(s,"保存群设置"));});
             await TestSheet(()=>main.OpenSettings(),s=>{Capture(s,"preferences");Click(FindBtn(s,"保存设置"));});

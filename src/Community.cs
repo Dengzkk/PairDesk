@@ -32,10 +32,31 @@ namespace PairDesk {
                 throw new UserError("没有找到可用的正式版本。");
             return v;
         }
+        internal static Version ReleaseRedirect(Uri location){
+            const string prefix=Repo+"/releases/tag/";
+            Util.Require(location!=null&&location.IsAbsoluteUri&&location.AbsoluteUri.StartsWith(prefix,StringComparison.Ordinal),
+                "GitHub 返回了非本仓库的链接。");
+            Version version;
+            string tag=location.AbsoluteUri.Substring(prefix.Length);
+            if(!tag.StartsWith("v",StringComparison.Ordinal)||!Version.TryParse(tag.Substring(1),out version)||version.Build<0)
+                throw new UserError("没有找到可用的正式版本。");
+            return version;
+        }
         internal static async Task<Version> Latest(){
             using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseDefaultCredentials=false})){
                 client.Timeout=TimeSpan.FromSeconds(10);client.MaxResponseContentBufferSize=500000;
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("PairDesk/"+VersionText);
+                // The anonymous REST quota is shared by users on the same network.
+                // Read GitHub's release redirect without following arbitrary links.
+                using(var request=new HttpRequestMessage(HttpMethod.Head,Link("release"))){
+                    try{
+                        using(var reply=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead)){
+                            if((int)reply.StatusCode>=300&&(int)reply.StatusCode<400&&reply.Headers.Location!=null)
+                                return ReleaseRedirect(new Uri(request.RequestUri,reply.Headers.Location));
+                        }
+                    }catch(HttpRequestException){}
+                    catch(TaskCanceledException){}
+                }
                 string json=await client.GetStringAsync("https://api.github.com/repos/Dengzkk/PairDesk/releases/latest");
                 return ParseVersion(Util.Json.DeserializeObject(json));
             }

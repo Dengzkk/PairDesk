@@ -62,7 +62,7 @@ namespace PairDesk {
                 Workspace next=await Task.Run(()=>new Workspace(root).Rescan(true));
                 var saved=Store.Load<WorkspaceState>(Store.WorkFile(next.Root));
                 if(saved==null) {
-                    var group=new Room{Members=Enabled().Take(8).Select(a=>a.Id).ToList()};
+                    var group=new Room{Members=Enabled().Where(a=>a.Configured()).Take(8).Select(a=>a.Id).ToList()};
                     saved=new WorkspaceState{Path=next.Root,Current=group.Id};
                     saved.Rooms.Add(group);
                 }

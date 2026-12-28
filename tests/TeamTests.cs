@@ -17,6 +17,22 @@ namespace PairDesk {
             await PrivacyTests();
             TestCommunity();
             await LegacyData();
+            await NewUserSetup();
+        }
+        static async Task NewUserSetup(){
+            var root=Path.Combine(dir,"fresh-install");
+            Directory.CreateDirectory(root);
+            var c=new Controller(Path.Combine(dir,"empty-profile"));
+            c.Settings.Agents.Clear();
+            var pending=new Agent{Name="未配置",Provider="OpenAI 兼容",Endpoint="https://example.invalid/v1",Model="test",Enabled=true};
+            var configured=new Agent{Name="已配置",Provider="OpenAI 兼容",Endpoint="http://127.0.0.1:1/v1",Model="local",Enabled=true};
+            c.Settings.Agents.Add(pending);c.Settings.Agents.Add(configured);
+            await c.Open(root);
+            Pass(c.Members().Count==1&&c.Members()[0].Name=="已配置","A fresh workspace selects only ready assistants without deleting unconfigured profiles");
+            c.Active.Members.Insert(0,pending.Id);c.Save();await c.Open(root);
+            Pass(c.Active.Members.SequenceEqual(new[]{pending.Id,configured.Id}),"Reopening never silently edits an existing roster");
+            var before=Script(c,"不应发送");await RejectTask(()=>c.Ask("成员尚未就绪"),"An unavailable explicitly selected member blocks sending instead of silently rerouting");
+            Pass(before.Count==0,"Unavailable members cannot incur partial charges");
         }
         static async Task LegacyData(){
             string path=Path.Combine(dir,"旧工作区");Directory.CreateDirectory(path);
@@ -39,6 +55,9 @@ namespace PairDesk {
                 Community.Link("issues")=="https://github.com/Dengzkk/PairDesk/issues","Feedback has fixed public issue form URLs and no user content");
             Reject(()=>Community.Link("https://other.invalid/"),"Unknown website actions are not launched");
             Pass(Community.ParseVersion(Util.Json.DeserializeObject("{\"tag_name\":\"v0.4.0\"}"))>Community.Current,"A newer stable release is recognized");
+            Pass(Community.ReleaseRedirect(new Uri("https://github.com/Dengzkk/PairDesk/releases/tag/v1.5.8"))==new Version("1.5.8"),"Public release redirects identify a stable release without consuming REST quota");
+            Reject(()=>Community.ReleaseRedirect(new Uri("https://github.com/other/PairDesk/releases/tag/v9.9.9")),"An unrelated repository cannot supply a new version");
+            Reject(()=>Community.ReleaseRedirect(new Uri("https://github.com/Dengzkk/PairDesk/releases/tag/v9.9.9-beta")),"An unstable redirect cannot masquerade as a stable release");
             Reject(()=>Community.ParseVersion(Util.Json.DeserializeObject("{\"tag_name\":\"v7.0.0\",\"draft\":true}")),"A private draft is never offered as an upgrade");
             Reject(()=>Community.ParseVersion(Util.Json.DeserializeObject("{\"tag_name\":\"v8.0.0\",\"prerelease\":true}")),"A prerelease is not treated as stable");
             Reject(()=>MainWindow.ReadPrice("-1"),"Negative rates are rejected");

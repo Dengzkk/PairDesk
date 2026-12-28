@@ -26,13 +26,14 @@ namespace PairDesk {
                 foreach(var av in users.Take(5))faces.Children.Add(av.Space(5,0,5));
                 p.Children.Add(faces.Space(0,5,0,19));
                 var title=Ui.T(room.Title+"，开聊吧",22,Ui.Ink,true,true);title.TextAlignment=TextAlignment.Center;p.Children.Add(title);
-                var intro=Ui.T(members.Count>1?"直接提问，让成员依次接话。也可以 @ 一位助手。":"选择一个助手加入，或直接添加 API 助手。",14,Ui.Muted,false,true);
+                var intro=Ui.T(members.Count>1?"直接提问，让成员依次接话。也可以 @ 一位助手。":members.Count==1?
+                    "可以直接提问。再添加一位助手，就能发起自主讨论。":"还没有可用成员。添加 API 助手，或在「管理助手」中配置本机 CLI。",14,Ui.Muted,false,true);
                 intro.TextAlignment=TextAlignment.Center;p.Children.Add(intro.Space(8,8,8,23));
                 var choices=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center};
-                choices.Children.Add(Ui.LabelBtn("\uE8F2","发起讨论",ConfigureDiscussion,Ui.Accent,Ui.White).Space(4,4,4,4));
+                if(members.Count>1)choices.Children.Add(Ui.LabelBtn("\uE8F2","发起讨论",ConfigureDiscussion,Ui.Accent,Ui.White).Space(4,4,4,4));
                 choices.Children.Add(Ui.LabelBtn("\uE723","一起看文件",Attach,Ui.White,Ui.Blue,Ui.Line).Space(4,4,4,4));
                 choices.Children.Add(Ui.LabelBtn("\uE716","选择群成员",()=>GroupDialog(C.Active),Ui.White,Ui.Blue,Ui.Line).Space(4,4,4,4));
-                choices.Children.Add(Ui.LabelBtn("\uE710","添加 API 助手",()=>EditAgent(null),Ui.White,Ui.Blue,Ui.Line).Space(4,4,4,4));
+                choices.Children.Add(Ui.LabelBtn("\uE710","添加 API 助手",()=>EditAgent(null),members.Count<2?Ui.Accent:Ui.White,members.Count<2?Ui.White:Ui.Blue,Ui.Line).Space(4,4,4,4));
                 p.Children.Add(choices);
                 var helper=Ui.Box(Ui.Col(Ui.T("试试这样问",12,Ui.Muted,true),Example("请分别从实现和测试的角度，评审我的方案。"),Example("先列出两个最需要澄清的问题，再给出最小改法。")),Ui.White,13,Ui.M(17,14,17,12),Ui.Line);
                 p.Children.Add(helper.Space(4,23,4));

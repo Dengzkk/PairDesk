@@ -17,7 +17,7 @@ namespace PairDesk {
             var dialog=new Sheet(this,room==null?"新建群聊":"群聊设置",560,665);
             var name=Ui.Field(room==null?"":room.Title);name.MaxLength=38;
             dialog.Field("群聊名称",Ui.Placeholder(name,"例如  下一版交易界面"));
-            var order=room==null?C.Enabled().Take(8).Select(a=>a.Id).ToList():C.Members(room).Select(a=>a.Id).ToList();
+            var order=room==null?C.Enabled().Where(a=>a.Configured()).Take(8).Select(a=>a.Id).ToList():C.Members(room).Select(a=>a.Id).ToList();
             var top=Ui.G("*,a");top.Put(Ui.T("参与成员与发言顺序",13,Ui.Ink,true));
             top.Put(Ui.LabelBtn("\uE710","添加助手",()=>{dialog.Close();EditAgent(null);},"",Ui.Blue),1);
             dialog.Body.Children.Add(top);
@@ -37,14 +37,14 @@ namespace PairDesk {
                     };
                     row.Put(enabled.Space(0,0,13));
                     row.Put(Ui.Avatar(a.Name,a.Color,34),1);
-                    row.Put(Ui.Col(Ui.T(a.Name,14,Ui.Ink,true),Ui.T(a.Provider+(a.Enabled?"":" · 尚未启用"),11.5,Ui.Muted).Space(0,2)).Space(11),2);
+                    row.Put(Ui.Col(Ui.T(a.Name,14,Ui.Ink,true),Ui.T(a.Provider+(!a.Enabled?" · 尚未启用":!a.Configured()?" · 待配置":""),11.5,Ui.Muted).Space(0,2)).Space(11),2);
                     if(idx>=0){
                         row.Put(Ui.T((idx+1).ToString(),12,Ui.Blue,true).Space(10,0,5),3);
                         var up=Ui.Icon("\uE74A","提前发言",()=>{order.RemoveAt(idx);order.Insert(idx-1,a.Id);draw();},Ui.Muted,13);
                         var down=Ui.Icon("\uE74B","稍后发言",()=>{order.RemoveAt(idx);order.Insert(idx+1,a.Id);draw();},Ui.Muted,13);
                         up.IsEnabled=idx>0;down.IsEnabled=idx<order.Count-1;
                         row.Put(up,4);row.Put(down,5);
-                    }else if(!a.Enabled)row.Put(Ui.Btn("配置",()=>{dialog.Close();EditAgent(a);},Ui.Light,Ui.Blue),5);
+                    }else if(!a.Enabled||!a.Configured())row.Put(Ui.Btn("配置",()=>{dialog.Close();EditAgent(a);},Ui.Light,Ui.Blue),5);
                     list.Children.Add(Ui.Box(row,idx>=0?"#F4F7FF":Ui.White,10,Ui.M(13,11,12,11),idx>=0?"#DCE5FA":Ui.Line).Space(0,0,0,8));
                 }
             };draw();

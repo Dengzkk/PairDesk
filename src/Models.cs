@@ -74,6 +74,9 @@ namespace PairDesk {
         [ScriptIgnore] public bool Cli {get{return Provider=="Codex CLI"||Provider=="Claude Code";}}
         [ScriptIgnore] public bool HasKey {get{return !String.IsNullOrWhiteSpace(SessionKey)||!String.IsNullOrEmpty(Vault);}}
         public Agent Copy(){return (Agent)MemberwiseClone();}
+        public bool Configured(){
+            try{Copy().Validate(true);return true;}catch(UserError){return false;}
+        }
         public string Secret() {
             if(!String.IsNullOrWhiteSpace(SessionKey))return SessionKey;
             if(String.IsNullOrEmpty(Vault))return "";
