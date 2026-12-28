@@ -18,7 +18,7 @@ using System.Security.Cryptography;
 using System.Reflection;
 
 namespace PairDesk {
-    class Tests {
+    partial class Tests {
         static int passes;
         static string output,dir;
         static MainWindow main;
@@ -75,14 +75,9 @@ namespace PairDesk {
             await WaitUi();
             timer.Stop();if(error!=null)throw error;if(!visited)throw new Exception("Dialog check not executed");
         }
-        static async Task ApiFixture(string type,int status,string response,Action<string> validate){
-            var socket=new TcpListener(IPAddress.Loopback,0);socket.Start();
-            int port=((IPEndPoint)socket.LocalEndpoint).Port;
-            string address="http://127.0.0.1:"+port+"/v1";
-            var test=new Agent{Provider=type,Model="model-fixture",Name="测试员",Endpoint=address};
-            test.SetKey("fixture-no-real-credential",false);
-            var server=Task.Run(async ()=>{
+        static async Task<string> ServeOne(TcpListener socket,int status,string response,bool events=false,Func<Task> between=null){
                 using(var conn=await socket.AcceptTcpClientAsync()){
+                    conn.ReceiveTimeout=5000;conn.SendTimeout=5000;
                     var stream=conn.GetStream();var bytes=new List<byte>();int n;
                     while((n=stream.ReadByte())!=-1&&bytes.Count<150000){
                         bytes.Add((byte)n);int k=bytes.Count;
@@ -96,11 +91,21 @@ namespace PairDesk {
                     }
                     byte[] body=new byte[size];int pos=0;while(pos<size){int got=stream.Read(body,pos,size-pos);if(got<=0)break;pos+=got;}
                     byte[] data=Encoding.UTF8.GetBytes(response);
-                    string head="HTTP/1.1 "+status+" Test\r\nContent-Type: application/json; charset=utf-8\r\nConnection: close\r\n"+(status==302?"Location: http://127.0.0.1:1/private\r\n":"")+"Content-Length: "+data.Length+"\r\n\r\n";
-                    var prefix=Encoding.ASCII.GetBytes(head);stream.Write(prefix,0,prefix.Length);stream.Write(data,0,data.Length);
+                    string head="HTTP/1.1 "+status+" Test\r\nContent-Type: "+(events?"text/event-stream":"application/json")+"; charset=utf-8\r\nConnection: close\r\n"+(status==302?"Location: http://127.0.0.1:1/private\r\n":"")+"Content-Length: "+data.Length+"\r\n\r\n";
+                    var prefix=Encoding.ASCII.GetBytes(head);stream.Write(prefix,0,prefix.Length);
+                    int split=between==null?0:Encoding.UTF8.GetByteCount(response.Substring(0,response.IndexOf(": halfway",StringComparison.Ordinal)));
+                    if(split>0){stream.Write(data,0,split);stream.Flush();await between();}
+                    stream.Write(data,split,data.Length-split);
                     return headers+"\n"+Encoding.UTF8.GetString(body);
                 }
-            });
+        }
+        static async Task ApiFixture(string type,int status,string response,Action<string> validate){
+            var socket=new TcpListener(IPAddress.Loopback,0);socket.Start();
+            int port=((IPEndPoint)socket.LocalEndpoint).Port;
+            string address="http://127.0.0.1:"+port+"/v1";
+            var test=new Agent{Provider=type,Model="model-fixture",Name="测试员",Endpoint=address};
+            test.SetKey("fixture-no-real-credential",false);
+            var server=Task.Run(()=>ServeOne(socket,status,response));
             try{
                 var result=await Clients.Send(test,"只读","两个字",0,12,CancellationToken.None);
                 Pass(status==200&&result.Text=="测试成功"&&result.Model=="served-fixture","HTTP response and model "+type);
@@ -110,6 +115,16 @@ namespace PairDesk {
             validate(await server);
         }
         static async Task Run(string[] args){
+            await DiscussionTests();
+            await TeamFeatures();
+            if(args.Contains("--core")){
+                Console.WriteLine("TOTAL PASS "+passes);return;
+            }
+            await DiscussionWireTest();
+            await StreamingTests();
+            if(args.Contains("--discussion")){
+                Console.WriteLine("TOTAL PASS "+passes);return;
+            }
             string folder=Path.Combine(dir,"示例 & Team");
             Directory.CreateDirectory(Path.Combine(folder,"Assets","Scripts"));
             Directory.CreateDirectory(Path.Combine(folder,"Assets","Editor"));
@@ -298,6 +313,8 @@ namespace PairDesk {
             Pass(ctl.Active.Id!=savedRoom&&ctl.Active.Messages.Count==0,"Workspace switch isolates histories");
             await main.SwitchProject(folder);
             Pass(ctl.Active.Id==savedRoom&&ctl.Settings.Recent.Count==2,"Workspace history and last group restored");
+            await DiscussionUi(ctl,rel,full,edit);
+            await TeamUi(ctl,rel);
             if(args.Length>1){
                 await main.SwitchProject(args[1]);
                 Pass(ctl.Project.Index.Count>100,"Real workspace scanned without writing source");

@@ -1,3 +1,14 @@
 LocalData/
 *.exe
 QA/
+QA*/
+*.log
+*.pdb
+.vs/
+*.user
+.env
+.env.*
+*.pfx
+*.key
+*.pem
+PairDesk-Source.zip

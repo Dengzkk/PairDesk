@@ -1,0 +1,68 @@
+name: 报告问题
+description: 遇到崩溃、异常回复或界面故障时，请描述能复现问题的最少步骤。
+title: "[问题] "
+labels: ["bug"]
+assignees: ["Dengzkk"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这是公开反馈。** 请只使用虚构的示例，删除个人信息、密钥、内部地址和项目源码。不要上传 LocalData 目录或完整聊天记录。
+  - type: input
+    id: version
+    attributes:
+      label: PairDesk 版本
+      description: 可在窗口左上角查看。
+      placeholder: 例如 v0.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 受影响的功能
+      options:
+        - 启动或升级
+        - 添加助手或连接模型
+        - 群聊或自主讨论
+        - 任务中心
+        - 协作修改或撤销
+        - 项目记忆或用量
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何复现
+      description: 从打开软件开始，说明点了哪些按钮、选择了什么模式。
+      placeholder: |
+        1. 新建群聊
+        2. 选择两位助手
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际表现
+      description: 如有报错，请只提供脱敏后的短提示。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境（可选）
+      placeholder: 例如 Windows 11、缩放 125%、OpenAI 兼容接口
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公开前确认
+      options:
+        - label: 我检查过文字和截图，已移除密钥、私人对话及未公开的代码。
+          required: true

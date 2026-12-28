@@ -29,6 +29,7 @@ namespace PairDesk {
                 var intro=Ui.T(members.Count>1?"直接提问，让成员依次接话。也可以 @ 一位助手。":"选择一个助手加入，或直接添加 API 助手。",14,Ui.Muted,false,true);
                 intro.TextAlignment=TextAlignment.Center;p.Children.Add(intro.Space(8,8,8,23));
                 var choices=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center};
+                choices.Children.Add(Ui.LabelBtn("\uE8F2","发起讨论",ConfigureDiscussion,Ui.Accent,Ui.White).Space(4,4,4,4));
                 choices.Children.Add(Ui.LabelBtn("\uE723","一起看文件",Attach,Ui.White,Ui.Blue,Ui.Line).Space(4,4,4,4));
                 choices.Children.Add(Ui.LabelBtn("\uE716","选择群成员",()=>GroupDialog(C.Active),Ui.White,Ui.Blue,Ui.Line).Space(4,4,4,4));
                 choices.Children.Add(Ui.LabelBtn("\uE710","添加 API 助手",()=>EditAgent(null),Ui.White,Ui.Blue,Ui.Line).Space(4,4,4,4));
@@ -62,13 +63,20 @@ namespace PairDesk {
             b.HorizontalContentAlignment=HorizontalAlignment.Stretch;return b.Space(0,5);
         }
         FrameworkElement MessageElement(Message m) {
+            if(m.Discussion!=null)return DiscussionCard(m);
             bool mine=m.Sender=="user";
             if(m.Kind=="notice"||m.Kind=="error"){
                 bool err=m.Kind=="error";
                 var info=Ui.G("a,*,a");info.Put(Ui.Glyph(err?"\uEA39":"\uE73E",14,err?Ui.Red:Ui.Green));info.Put(Ui.T(m.Text,12.5,err?Ui.Red:Ui.Muted,false,true).Space(7,0,5),1);
                 if(err&&m.Request.Length>0){
                     var original=C.Active.Messages.FirstOrDefault(x=>x.Id==m.Request);
-                    if(original!=null)info.Put(Ui.Btn("重新编辑",()=>{if(Input.Text.Trim().Length>0){Notify("请先处理当前草稿。");return;}Input.Text=original.Text;Input.Focus();if(original.File!="")Notify("请重新核对并选择附件。");},"",Ui.Blue).Padded(5,0),2);
+                    var options=Ui.Row();
+                    if(m.Retry!=null){
+                        var retry=Ui.Btn(m.Text.Contains("等待补充复核")?"补充复核":"单独重试",()=>RunAction(()=>C.RetryOne(m)),Ui.White,Ui.Blue,"","仅请求 "+m.Name+" 一次，可能计费。").Padded(7,3);
+                        retry.IsEnabled=!C.Busy;options.Children.Add(retry);
+                    }
+                    if(original!=null)options.Children.Add(Ui.Btn("重新编辑",()=>{if(Input.Text.Trim().Length>0){Notify("请先处理当前草稿。");return;}Input.Text=original.Text;Input.Focus();if(original.File!="")Notify("请重新核对并选择附件。");},"",Ui.Blue).Padded(5,0));
+                    info.Put(options,2);
                 }
                 var box=Ui.Box(info,err?"#FFF1F0":"",9,Ui.M(10,7,10,7));box.Uid=m.Id;box.HorizontalAlignment=HorizontalAlignment.Center;return box.Space(0,3,0,18);
             }
@@ -89,6 +97,7 @@ namespace PairDesk {
             if(mine){meta.Children.Add(actions);meta.Children.Add(time.Space(7,0,9));}
             meta.Children.Add(author);
             if(!mine)meta.Children.Add(time.Space(9,0,7));
+            if(!mine&&C.Settings.ShowUsage&&m.Tokens>0)meta.Children.Add(Ui.T(m.Tokens.ToString("N0")+" tokens",11,Ui.Muted).Space(1,0,6));
             string tag=m.Kind=="review"?"复核":m.Kind=="proposal"?"修改提议":m.Source=="import"?"历史":m.Mode;
             if(!String.IsNullOrWhiteSpace(tag))meta.Children.Add(Ui.Box(Ui.T(tag,10.5,m.Source=="import"?Ui.Muted:Ui.Blue),m.Source=="import"?"#EDF0F6":Ui.Light,5,Ui.M(6,2,6,2)).Space(5,0,5));
             if(!mine)meta.Children.Add(actions);
@@ -108,8 +117,8 @@ namespace PairDesk {
             if(m.Proposal!=null){
                 var plan=m.Proposal;
                 var button=Ui.G("a,*,a,a");
-                button.Put(Ui.Glyph("\uE8A5",14,Ui.Blue));button.Put(Ui.T(Path.GetFileName(plan.File),13,Ui.Ink,true).Space(9,0,10),1);
-                button.Put(Stats(plan.Diff),2);button.Put(Ui.Glyph("\uE76C",12,Ui.Muted).Space(12),3);
+                button.Put(Ui.Glyph("\uE8A5",14,Ui.Blue));button.Put(Ui.T(Path.GetFileName(plan.Label()),13,Ui.Ink,true).Space(9,0,10),1);
+                button.Put(Stats(plan.Totals()),2);button.Put(Ui.Glyph("\uE76C",12,Ui.Muted).Space(12),3);
                 var view=Ui.Btn(button,()=>Review(m),Ui.Surface,Ui.Muted,Ui.Line).Padded(12,11);view.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                 inside.Children.Add(view.Space(0,11));
                 inside.Children.Add(Ui.T(PlanStatus(plan),11.5,plan.Status=="applied"?Ui.Green:Ui.Muted,false,true).Space(0,6));
@@ -179,19 +188,25 @@ namespace PairDesk {
             Audience.Content=Ui.Row(Ui.T(Util.Clip(caption,12),12,Ui.Muted).Space(0,0,5),Ui.Glyph("\uE70D",10,Ui.Faint));Audience.ToolTip=tip;
             Audience.MaxWidth=MainArea.ActualWidth>0&&MainArea.ActualWidth<590?83:155;
             int calls=recipients.Count;
+            if(C.Active.Mode==Discussion.Mode){
+                ShowDiscussionBudget(recipients,tip);
+                return;
+            }
             FooterHint.Text=C.Active.Mode==2?"一人拟改  ·  其他人复核  ·  确认后才写入":
               "本轮最多 "+calls+" 次回复  ·  "+(C.Active.Mode==1?"只读评审":"只读群聊")+"  ·  "+(C.Settings.EnterSend?"Enter 发送，Shift + Enter 换行":"Ctrl + Enter 发送");
             FooterHint.ToolTip=tip;
         }
         void DrawComposer() {
             var r=C.Active;
-            ModeButton.Content=Ui.Row(Ui.Glyph(r.Mode==0?"\uE8F2":r.Mode==1?"\uE9D5":"\uE70F",14,Ui.Blue).Space(0,0,6),Ui.T(Clients.Modes[r.Mode],12.5,Ui.Blue,true),Ui.Glyph("\uE70D",10,Ui.Blue).Space(6));
+            ModeButton.Content=Ui.Row(Ui.Glyph(r.Mode==0?"\uE8F2":r.Mode==1?"\uE9D5":r.Mode==Discussion.Mode?"\uE716":"\uE70F",14,Ui.Blue).Space(0,0,6),Ui.T(Clients.Modes[r.Mode],12.5,Ui.Blue,true),Ui.Glyph("\uE70D",10,Ui.Blue).Space(6));
             ModeButton.Background=Ui.B(Ui.Light);ModeButton.ToolTip="工作模式";
             LevelButton.Content=Ui.Row(Ui.Glyph("\uE9D9",13,Ui.Muted).Space(0,0,6),Ui.T(Clients.Levels[r.Level],12.5,Ui.Muted),Ui.Glyph("\uE70D",10,Ui.Faint).Space(6));
             LevelButton.ToolTip=LevelHelp(r.Level);
-            InputHint.Text=r.Mode==2?"说明要怎么改，@ 一位成员来拟改…":"发消息，输入 @ 指定助手…";
+            InputHint.Text=r.Mode==2?"说明要怎么改，@ 一位成员来拟改…":r.Mode==Discussion.Mode?"说说要讨论的问题，或 @ 两位以上成员…":"发消息，输入 @ 指定助手…";
             InputHint.FontSize=Input.FontSize=C.Settings.Size;
             ChipList.Children.Clear();
+            DiscussionOptions.Visibility=r.Mode==Discussion.Mode&&!C.Busy?Visibility.Visible:Visibility.Collapsed;
+            ChipList.Children.Add(DiscussionOptions.Space(3,2,3,1));
             Message q=r.Messages.FirstOrDefault(m=>m.Id==r.QuoteId);
             if(q!=null)ChipList.Children.Add(Chip("\uE97A",q.Name+"  "+Util.Compact(q.Text,100),()=>{r.QuoteId="";C.Save();DrawComposer();}));
             foreach(var file in C.Files.ToList()){
@@ -210,9 +225,10 @@ namespace PairDesk {
         }
         void ChooseMode(){
             if(!LoadedProject)return;
-            string[] sub={"按顺序接话，适合问答和商量方案","独立判断风险、证据和测试方案","首位拟改，其余成员复核，由你确认写入"};
+            string[] sub={"按顺序接话，适合问答和商量方案","独立判断风险、证据和测试方案","首位拟改，其余成员复核，由你确认写入","主笔出方案，成员独立复核。有异议时自动修订"};
             Choices("选择工作模式",Clients.Modes,sub,C.Active.Mode,i=>{
-                if(i==2&&C.Files.Count>1){Notify("请先把附件减少到一个。");return;}
+                if(i==Discussion.Mode){ConfigureDiscussion();return;}
+                if(i==2&&C.Files.Any(f=>!C.Project.Read(f.Path).Writable)){Notify("有只读附件，请先移除再切换。");return;}
                 C.Active.Mode=i;DrawComposer();C.Save();
                 if(i==2&&C.Files.Count==0)Attach();
             });
@@ -223,7 +239,7 @@ namespace PairDesk {
                 i=>{C.Active.Level=i;C.Save();DrawComposer();},"档位调整上下文、回答详略和 API 输出上限。每位成员每轮最多调用一次。CLI 的实际输出限制由客户端控制。");
         }
         void Choices(string title,string[] opts,string[] sub,int selected,Action<int> choose,string hint=""){
-            var d=new Sheet(this,title,510,hint==""?380:436);
+            var d=new Sheet(this,title,510,hint==""?Math.Max(380,165+opts.Length*76):436);
             for(int i=0;i<opts.Length;i++){
                 int index=i;
                 var row=Ui.G("*,a");
@@ -252,24 +268,31 @@ namespace PairDesk {
             var list=C.Recipients(Input.Text);
             var d=new Sheet(this,"发送预览",630,676);
             int level=group.Level;
-            var hist=group.Messages.Where(m=>(m.Kind=="chat"||m.Kind=="review"||m.Kind=="proposal")&&m.Source!="import").ToList();
-            hist=hist.Skip(Math.Max(0,hist.Count-Clients.History[level])).ToList();
-            int maxCalls=list.Count;
+            var hist=Clients.Recent(group,level);
+            bool debate=group.Mode==Discussion.Mode;
+            int cycles=debate?Discussion.AffordableRounds(list.Count,group.DiscussionRounds,group.DiscussionBudget):1;
+            int maxCalls=list.Count*cycles;
             string summary=Clients.Modes[group.Mode]+"   ·   "+Clients.Levels[level]+"   ·   最多 "+maxCalls+" 次调用";
             d.Body.Children.Add(Ui.T(summary,15,Ui.Ink,true).Space(0,0,0,10));
+            if(debate)d.Body.Children.Add(Ui.T(cycles==0?"参与人数或调用预算不够一轮，无法发送。":
+                "最多 "+cycles+" 轮，每位成员每轮调用一次。所有复核者对照同一版方案，上一轮反馈会随修订请求发送。",12,cycles==0?Ui.Red:Ui.Muted,false,true).Space(0,0,0,12));
             foreach(var a in list){
-                string role=group.Mode==2?(a==list[0]?"拟改":"复核"):"接话";
+                string role=debate?(a==list[0]?"主笔":"独立复核"):group.Mode==2?(a==list[0]?"拟改":"复核"):"接话";
                 string model=String.IsNullOrEmpty(a.Model)?"默认模型":a.Model;
                 string dest=a.Cli?"本机客户端":Clients.Address(a).Host;
                 var line=Ui.G("a,*,a");line.Put(Ui.Avatar(a.Name,a.Color,34));
                 line.Put(Ui.Col(Ui.T(a.Name+"   ·   "+role,13,Ui.Ink,true),Ui.T(dest+"  /  "+model,12,Ui.Muted,false,true).Space(0,2)).Space(10,0,6),1);
-                line.Put(Ui.T(a.Cli?"由 CLI 决定":"≤ "+Clients.Budgets[level]+" tokens",12,Ui.Blue),2);
+                line.Put(Ui.T(a.Cli?"由 CLI 决定":"每次 ≤ "+Clients.Budgets[level]+" tokens",12,Ui.Blue),2);
                 d.Body.Children.Add(Ui.Box(line,Ui.Surface,9,Ui.M(11,10,11,10)).Space(0,0,0,7));
             }
             d.Body.Children.Add(Ui.T("消息与材料",14,Ui.Ink,true).Space(0,12,0,7));
             d.Body.Children.Add(Ui.T("当前输入 "+Input.Text.Trim().Length+" 字 · 最近 "+hist.Count+" 条本群消息摘录 · "+(group.QuoteId.Length>0?"1 条引用":"无引用")+" · "+C.Files.Count+" 份附件",13,Ui.Muted,false,true).Space(0,0,0,5));
             foreach(var f in C.Files)d.Body.Children.Add(Ui.T(f.Path+"   第 "+f.First+"–"+f.Last+" 行   "+f.Text.Length+" 字符",12,Ui.Blue,false,true).Space(0,3));
-            d.Body.Children.Add(Ui.T("会向上述成员提供当前问题、角色指令、列出的近期上下文、附件和引用。后发言的成员还会看到前面成员在本轮的答复。导入历史默认排除，手动引用除外。",12,Ui.Muted,false,true).Space(0,12));
+            if(C.State.UseMemory)foreach(var n in C.State.Memory.Where(n=>n.Enabled))
+                d.Body.Children.Add(Ui.T("项目记忆  ·  "+n.Title+"  /  "+n.Body.Length+" 字",12,Ui.Blue,false,true).Space(0,4));
+            var quote=group.Messages.FirstOrDefault(m=>m.Id==group.QuoteId);
+            if(quote!=null)d.Body.Children.Add(Ui.T("引用  ·  "+Util.Compact(Controller.Quotation(group,quote),250),12,Ui.Muted,false,true).Space(0,6));
+            d.Body.Children.Add(Ui.T("会向上述成员提供当前问题、角色指令、列出的近期上下文、附件和引用。"+(debate?"每轮会重新发送所选材料，纪要由本机整理。":"后发言的成员还会看到前面成员在本轮的答复。")+"导入历史默认排除，手动引用除外。",12,Ui.Muted,false,true).Space(0,12));
             d.Body.Children.Add(Ui.T("本页不请求模型。输出上限不包含输入费用，也不是总费用估计。",12,Ui.Green,false,true).Space(0,10));
             d.AddAction("返回编辑",d.Close,true);d.ShowDialog();
         }

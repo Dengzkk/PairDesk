@@ -67,6 +67,9 @@ namespace PairDesk {
     public class Agent {
         public string Id=Util.Id(), Name="", Provider="DeepSeek", Model="", Endpoint="", Role="", Color="blue", Vault="";
         public bool Enabled=true;
+        public decimal? InputPrice,OutputPrice;
+        public string Currency="CNY";
+        public bool AllowStreaming=true;
         [ScriptIgnore] public string SessionKey {get;set;}
         [ScriptIgnore] public bool Cli {get{return Provider=="Codex CLI"||Provider=="Claude Code";}}
         [ScriptIgnore] public bool HasKey {get{return !String.IsNullOrWhiteSpace(SessionKey)||!String.IsNullOrEmpty(Vault);}}
@@ -98,6 +101,8 @@ namespace PairDesk {
         }
         public void Validate(bool ready) {
             Util.Require(Kinds.Contains(Provider),"请选择支持的接口类型。");
+            Util.Require((Currency=="CNY"||Currency=="USD")&&(!InputPrice.HasValue||InputPrice>=0&&InputPrice<=1000000)
+                &&(!OutputPrice.HasValue||OutputPrice>=0&&OutputPrice<=1000000),"请检查单价与币种。");
             Name=Name.Trim();Model=Model.Trim();Endpoint=Endpoint.Trim().TrimEnd('/');Role=Role.Trim();
             Util.Require(Regex.IsMatch(Name,@"^[\p{L}\p{N}_-]{1,22}$") && !new[]{"所有人","全体","我","系统"}.Contains(Name),"助手名用 1–22 个汉字、字母、数字、下划线或短横线，不能使用保留名。");
             Util.Require(Role.Length<=1800,"角色指令最多 1,800 字。");
@@ -116,6 +121,8 @@ namespace PairDesk {
         public string Workspace="",LastRoom="",Owner="我";
         public int Size=15, Timeout=180;
         public bool ShowPanel=true, EnterSend=true;
+        public bool Streaming=true,CheckUpdates=false,ShowUsage=true;
+        public int TaskLimit=6;
         public List<Agent> Agents=new List<Agent>();
         public List<string> Recent=new List<string>();
         public static AppSettings Defaults() {
@@ -129,6 +136,7 @@ namespace PairDesk {
     public class Room {
         public string Id=Util.Id(),Title="开发群",Draft="",QuoteId="";
         public int Mode=0,Level=1;
+        public int DiscussionRounds=3,DiscussionBudget=8;
         public List<string> Members=new List<string>();
         public List<Message> Messages=new List<Message>();
         public List<RunEntry> Output=new List<RunEntry>();
@@ -146,11 +154,18 @@ namespace PairDesk {
     }
     public class Message {
         public List<RoundMember> Round;
+        public Discussion Discussion;
+        public RetryInfo Retry;
+        public int Tokens;
         public string Id=Util.Id(),Sender="",Name="",Color="",Text="",Kind="chat",Mode="",Quote="",Source="",Request="",File="",Model="";
         public long At=DateTime.UtcNow.Ticks;
         public Proposal Proposal;
     }
     public class Proposal {
+        public List<Proposal> More=new List<Proposal>();
+        public IEnumerable<Proposal> Parts(){yield return this;foreach(var p in More)yield return p;}
+        public string Label(){return More.Count==0?File:(More.Count+1)+" 个文件";}
+        public Delta Totals(){return new Delta{Added=Parts().Sum(p=>p.Diff.Added),Removed=Parts().Sum(p=>p.Diff.Removed)};}
         public string File="",BeforeHash="",AfterHash="",Status="pending",Summary="",Author="",Review="",ChangeId="";
         public int Need,Reviewed;
         public List<Edit> Edits=new List<Edit>();
@@ -174,6 +189,10 @@ namespace PairDesk {
         public List<Room> Rooms=new List<Room>();
         public List<Change> Changes=new List<Change>();
         public bool OfferedImport=false;
+        public List<TeamJob> Jobs=new List<TeamJob>();
+        public List<MemoryNote> Memory=new List<MemoryNote>();
+        public bool UseMemory;
+        public List<UsageEntry> Usage=new List<UsageEntry>();
     }
     public class Storage {
         public readonly string Folder;

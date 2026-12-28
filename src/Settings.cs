@@ -135,6 +135,14 @@ namespace PairDesk {
             var note=Ui.T("不勾选时只在内存中使用，关闭应用即失效。",11.5,Ui.Muted,false,true);
             keyBlock.Children.Add(note.Space(0,5));d.Body.Children.Add(keyBlock.Space(0,0,0,12));
             d.Field("角色指令",Ui.Placeholder(role,"希望这位助手关注什么？例如，只复核风险与边界条件。"));
+            var stream=new CheckBox{IsChecked=data.AllowStreaming,Content="这个助手允许流式回复（需要全局开关与 API 支持）"};
+            d.Body.Children.Add(stream.Space(0,0,0,12));
+            var inputRate=Ui.Field(PriceText(data.InputPrice));inputRate.Name="InputPrice";
+            var outputRate=Ui.Field(PriceText(data.OutputPrice));outputRate.Name="OutputPrice";
+            var currency=Ui.Options(new[]{"人民币 CNY","美元 USD"},data.Currency=="USD"?1:0);
+            var rates=Ui.G("*,10,*,10,*");
+            rates.Put(Ui.Placeholder(inputRate,"输入单价"));rates.Put(Ui.Placeholder(outputRate,"输出单价"),2);rates.Put(currency,4);
+            d.Field("每百万 tokens 的单价（选填）",rates,"从左到右是输入价、输出价和币种。留空不估价，缓存、折扣等以实际账单为准。");
             d.Body.Children.Add(Ui.Row(enabled,group.Space(25)).Space(0,0,0,10));
             var info=Ui.T("",12,Ui.Muted,false,true);
             d.Body.Children.Add(Ui.Box(info,Ui.Surface,8,Ui.M(11,9,11,9)));
@@ -147,6 +155,7 @@ namespace PairDesk {
                     url.Text=Agent.DefaultUrl(current);model.Text=current=="DeepSeek"?"deepseek-flash":"";
                 }
                 bool cli=current=="Claude Code"||current=="Codex CLI";
+                stream.IsEnabled=!cli;
                 endpoint.Visibility=keyBlock.Visibility=cli?Visibility.Collapsed:Visibility.Visible;
                 url.IsReadOnly=current=="DeepSeek";
                 url.Background=Ui.B(url.IsReadOnly?Ui.Surface:Ui.White);
@@ -163,6 +172,8 @@ namespace PairDesk {
             update();
             Func<Agent> read=()=>{
                 var a=data.Copy();a.Name=name.Text.Trim();a.Model=model.Text.Trim();a.Provider=provider.SelectedItem as string;
+                a.InputPrice=ReadPrice(inputRate.Text);a.OutputPrice=ReadPrice(outputRate.Text);a.Currency=currency.SelectedIndex==1?"USD":"CNY";
+                a.AllowStreaming=stream.IsChecked==true;
                 a.Endpoint=a.Cli?"":url.Text.Trim().TrimEnd('/');a.Role=role.Text.Trim();a.Enabled=enabled.IsChecked==true;
                 if(a.Name=="")a.Name=UniqueName(a.Provider=="DeepSeek"?"DeepSeek":"助手");
                 bool same=keyOwner!=null&&keyOwner.Provider==a.Provider&&keyOwner.Endpoint==a.Endpoint;
@@ -220,7 +231,7 @@ namespace PairDesk {
             return candidate;
         }
         internal void OpenSettings(){
-            var d=new Sheet(this,"偏好设置",580,650);
+            var d=new Sheet(this,"设置  ·  PairDesk "+Community.VersionText,630,780);
             var root=Ui.G("*,a");
             root.Put(Ui.T(LoadedProject?(C.Project.Personal?"自由聊天 · 未绑定文件夹":C.Project.Root):"未选择工作区",13,Ui.Muted,false,true).Space(0,0,9));
             root.Put(Ui.LabelBtn("\uE8B7","切换工作区",()=>{d.Close();WorkspaceChooser();},Ui.Light,Ui.Blue),1);
@@ -236,6 +247,20 @@ namespace PairDesk {
             grid.Put(Ui.Col(Ui.T("消息字号",13,Ui.Ink,true).Space(0,0,0,5),choices));
             grid.Put(Ui.Col(Ui.T("等待上限（秒 / 成员）",13,Ui.Ink,true).Space(0,0,0,5),seconds),2);d.Body.Children.Add(grid.Space(0,0,0,15));
             d.Field("发送快捷键",keys);
+            var prefs=Ui.G("*,14,*");
+            var taskLimit=Ui.Options(Enumerable.Range(1,12).Select(n=>n+" 项"),C.Settings.TaskLimit-1);taskLimit.Name="TaskLimit";
+            var panel=new CheckBox{Content="显示右侧工作区",IsChecked=C.Settings.ShowPanel};
+            var live=new CheckBox{Content="启用 API 流式回复",IsChecked=C.Settings.Streaming,Name="Streaming"};
+            var usage=new CheckBox{Content="在回复中显示用量",IsChecked=C.Settings.ShowUsage};
+            var auto=new CheckBox{Content="启动时检查 GitHub 新版",IsChecked=C.Settings.CheckUpdates};
+            prefs.Put(Ui.Col(Ui.T("每次最多拆分",13,Ui.Ink,true).Space(0,0,0,6),taskLimit,panel.Space(0,10)));
+            prefs.Put(Ui.Col(live,usage.Space(0,10),auto.Space(0,10)),2);
+            d.Body.Children.Add(prefs.Space(0,0,0,13));
+            d.Body.Children.Add(Ui.T("讨论轮数与调用预算在群聊顶部「讨论」中调整。单价和流式兼容性在「管理助手」中设置。",12,Ui.Muted,false,true).Space(0,0,0,11));
+            var check=Ui.Btn("检查更新",null,Ui.Light,Ui.Blue);
+            check.Click+=async(s,e)=>{check.IsEnabled=false;try{await CheckVersion(true,d);}finally{check.IsEnabled=true;}};
+            d.Body.Children.Add(Ui.Row(check,Ui.Btn("查看最新版本",()=>Community.Open("release"),Ui.Light,Ui.Blue).Space(8),
+                Ui.Btn("反馈信箱",()=>{d.Close();FeedbackCenter();},Ui.Light,Ui.Blue).Space(8)).Space(0,0,0,10));
             var import=Ui.LabelBtn("\uE81C","导入已有群聊及结对记录",()=>{
                 try{
                     int count=C.ImportHistory(true);RefreshAll(false);d.Status.Foreground=Ui.B(Ui.Green);d.Fail("导入 "+count+" 条新消息，已有内容不会重复导入。");
@@ -250,6 +275,9 @@ namespace PairDesk {
             d.AddAction("保存设置",()=>{
                 int value;if(!Int32.TryParse(seconds.Text,out value)||value<15||value>900){d.Fail("超时范围为 15 到 900 秒。");return;}
                 C.Settings.Size=13+choices.SelectedIndex;C.Settings.EnterSend=keys.SelectedIndex==0;C.Settings.Timeout=value;
+                  C.Settings.Streaming=live.IsChecked==true;C.Settings.TaskLimit=taskLimit.SelectedIndex+1;
+                  C.Settings.CheckUpdates=auto.IsChecked==true;C.Settings.ShowUsage=usage.IsChecked==true;
+                  ShowRight=C.Settings.ShowPanel=panel.IsChecked==true;ArrangePanels();
                 C.SaveSettings();d.Close();if(LoadedProject)RefreshAll(false);
             },true);
             d.ShowDialog();
@@ -261,11 +289,15 @@ namespace PairDesk {
                 body.Append("## ").Append(m.Name==""?"群通知":m.Name).Append(" · ").Append(new DateTime(m.At,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")).Append("\n\n");
                 if(m.Quote!="")body.Append("> ").Append(Util.Compact(m.Quote,650)).Append("\n\n");
                 body.Append(m.Text).Append("\n\n");
+                if(m.Discussion!=null)body.Append(m.Discussion.Transcript()).Append("\n");
                 if(m.File!="")body.Append("相关文件  ").Append(m.File).Append("\n\n");
                 if(m.Proposal!=null) {
-                    body.Append(PlanStatus(m.Proposal)).Append("\n\n~~~diff\n");
-                    foreach(var row in m.Proposal.Diff.Rows)body.Append(row.Op).Append(" ").Append(row.Text).Append("\n");
-                    body.Append("~~~\n\n");
+                    body.Append(PlanStatus(m.Proposal)).Append("\n\n");
+                    foreach(var part in m.Proposal.Parts()){
+                        body.Append(part.File).Append("\n\n~~~diff\n");
+                        foreach(var row in part.Diff.Rows)body.Append(row.Op).Append(" ").Append(row.Text).Append("\n");
+                        body.Append("~~~\n\n");
+                    }
                 }
             }
             string text=body.ToString();Util.CheckShare(text);return text;
@@ -287,9 +319,11 @@ namespace PairDesk {
             var d=new Sheet(this,"使用说明 · PairDesk",585,640);
             Action<string,string> entry=(t,p)=>{d.Body.Children.Add(Ui.T(t,14,Ui.Ink,true).Space(0,0,0,4));d.Body.Children.Add(Ui.T(p,13,Ui.Muted,false,true).Space(0,0,0,15));};
             entry("先组一个群","左下角「管理助手」可添加多个 API 助手。有密钥的 API 助手右边有复制按钮，可用同一接口创建不同角色。在群设置里勾选并调整顺序。直接发送会让成员依次回复，@名字 后加空格可点名。");
-            entry("群聊、评审、协作修改","群聊用于问答。评审用于对照代码和风险。协作修改时只附一个文件，@ 一位指定提议人，其他成员复核。查看完整差异并勾选确认后才会写入。不会自动编译或运行命令。");
+            entry("群聊、评审、协作修改","群聊用于问答，评审用于对照代码和风险。协作修改可附 1–4 个文件。@ 一位指定提议人，其他成员复核。查看所有差异并勾选确认后才会写入。不会自动编译或运行命令。");
+            entry("任务、记忆和用量","Ctrl+T 打开任务中心，拆分后可调整分工再执行。Ctrl+M 管理项目记忆，默认不共享。顶部「用量」可查看当前项目各成员的 token 数和估算费用。");
+            entry("自主讨论   Ctrl + D","至少选择两位助手。第一位提出完整方案，其余成员独立复核。有人提出异议时，主笔带着反馈修订，直到全员同意或达到轮数、调用上限。点击「采纳方案」只在本机记录决定。确定后可转为任务、存为记忆或准备修改。");
             entry("工作区和档位","从右侧挑选文件和行号。普通模式最多 4 份附件。档位决定上下文、附件和 API 输出预算，不代表精确费用。使用本机 CLI 或 API 都可能产生费用。");
-            entry("记录与隐私","只有发消息或确认连接测试才会请求模型。会发送问题、当前群近期非导入记录、引用、已选附件和本轮其他人的回复。收件人为群内选中的客户端或 API 服务。密钥只填在助手设置，切勿贴入对话或系统指令。");
+            entry("记录与隐私","发送、拆分或执行任务、单独重试和测试连接可能计费。聊天会发送问题、当前群近期非导入记录、引用、已选附件及必要的同伴回复。启用共享后，群聊和任务会附上启用的项目记忆。只把密钥填在助手设置里。");
             entry("快捷键","Ctrl+N 新建群聊，Ctrl+O 切换工作区，Ctrl+K 搜索消息，Ctrl+B 显示或收起右侧栏，Ctrl+P 预览收件人与材料，Ctrl+, 打开设置。");
             d.AddAction("知道了",d.Close,true);d.ShowDialog();
         }

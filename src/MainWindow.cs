@@ -22,8 +22,11 @@ namespace PairDesk {
         internal StackPanel RoomList,Roster,Feed,ChipList,FileItems,TrayTabs;
         internal ScrollViewer FeedScroll;
         internal Border BusyBox,ToastBox;
+        internal TextBlock LiveText;
+        internal Border LiveBox;
         internal TextBlock HeaderTitle,Presence,Activity,SidebarTitle,InputHint,Subhead,FooterHint;
         internal Button AddGroup,SendButton,PanelToggle,ModeButton,LevelButton,Audience,AttachButton,PlusAgent,ScrollBottom;
+        internal Button DiscussionOptions,DiscussionEntry;
         internal readonly DispatcherTimer Timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(850)};
         DispatcherTimer toastTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(4)};
         DispatcherTimer draftTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(580)};
@@ -56,6 +59,7 @@ namespace PairDesk {
             toastTimer.Tick+=(s,e)=>{toastTimer.Stop();ToastBox.Visibility=Visibility.Collapsed;};
             draftTimer.Tick+=(s,e)=>{draftTimer.Stop();if(LoadedProject&&!Switching)C.Save();};
             C.Updated=()=>{RefreshAll(true);};
+            C.PreviewChanged=DrawLiveText;
             C.ProgressChanged=()=>{DrawProgress();DrawRoster();DrawMessages(true);if(Tab==2)DrawTrayContent();};
             Timer.Tick+=async(s,e)=>{tick++;DrawProgress();if(tick%5==0&&LoadedProject&&!Switching&&!C.Scanning)await Rescan(false);};
             SizeChanged+=(s,e)=>ArrangePanels();
@@ -68,18 +72,27 @@ namespace PairDesk {
             ArrangePanels();
         }
         void BuildChrome(){
-            var title=Ui.G("*,a,a,a");title.Height=36;
+            var title=Ui.G("*,a,a,a,a");title.Height=40;
             title.Background=Ui.B("#F0F3F9");
-            var brand=Ui.Row(Ui.Mark(20),Ui.T("PairDesk",13,"#283F66",true).Space(8),Ui.T("·  协作群聊",12,Ui.Muted).Space(8));
+            var brand=Ui.Row(Ui.Mark(21),Ui.T("PairDesk",13,"#283F66",true).Space(8),Ui.T("v"+Community.VersionText,11,Ui.Muted).Space(9));
             title.Put(brand.Space(14));
-            title.MouseLeftButtonDown+=(s,e)=>{if(e.ClickCount==2)ToggleMaximize();else if(e.ButtonState==MouseButtonState.Pressed)DragMove();};
+            var actions=Ui.Row();
+            Action<string,string,Action> shortcut=(symbol,caption,action)=>{
+                var b=Ui.LabelBtn(symbol,caption,action,"","#485F83","",12);
+                actions.Children.Add(b.Padded(8,4).Space(1,0,1));
+            };
+            shortcut("\uE9D5","任务中心",TaskCenter);shortcut("\uE8F1","项目记忆",MemoryCenter);
+            shortcut("\uE9D9","用量",UsageCenter);shortcut("\uE715","反馈信箱",FeedbackCenter);
+            shortcut("\uE713","设置",OpenSettings);
+            title.Put(actions.Space(0,0,12),1);
+            title.MouseLeftButtonDown+=(s,e)=>{if(actions.IsMouseOver)return;if(e.ClickCount==2)ToggleMaximize();else if(e.ButtonState==MouseButtonState.Pressed)DragMove();};
             Action<string,string,Action,int> add=(g,t,fn,col)=>{
                 var btn=Ui.Icon(g,t,fn,"#465875",11.5);btn.Width=44;btn.Height=34;
                 title.Put(btn,col);
             };
-            add("\uE921","最小化",()=>WindowState=WindowState.Minimized,1);
-            add("\uE922","最大化或还原",ToggleMaximize,2);
-            add("\uE8BB","关闭",Close,3);Root.Put(title,0,0,3);
+            add("\uE921","最小化",()=>WindowState=WindowState.Minimized,2);
+            add("\uE922","最大化或还原",ToggleMaximize,3);
+            add("\uE8BB","关闭",Close,4);Root.Put(title,0,0,3);
         }
         void ToggleMaximize(){WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;}
         void BuildSidebar() {
@@ -108,7 +121,7 @@ namespace PairDesk {
         void BuildConversation(){
             MainArea=Root.Put(Ui.G("*","a,*,a"),1,1);
             MainArea.Background=Ui.B("#F8FAFD");
-            Head=Ui.G("*,a,a,a");Head.Height=73;
+            Head=Ui.G("*,a,a,a,a");Head.Height=73;
             var intro=Ui.G("a,*");
             var headingIcon=Ui.Box(Ui.Glyph("\uE716",19,Ui.Blue),Ui.Light,12,Ui.M(11,11,11,11)).Space(0,0,12);
             headingIcon.VerticalAlignment=VerticalAlignment.Center;intro.Put(headingIcon);
@@ -117,9 +130,11 @@ namespace PairDesk {
             Subhead=Ui.T("选择项目，开始群聊",11.5,Ui.Muted).Space(0,4);texts.Children.Add(HeaderTitle);texts.Children.Add(Subhead);
             texts.VerticalAlignment=VerticalAlignment.Center;intro.Put(texts,1);
             Head.Put(intro.Space(22,0,6));
-            Head.Put(Ui.Icon("\uE721","搜索当前聊天  Ctrl+K",SearchMessages),1);
-            Head.Put(Ui.Icon("\uE902","群聊设置",()=>{if(LoadedProject)GroupDialog(C.Active);}).Space(4,0,5),2);
-            PanelToggle=Head.Put(Ui.LabelBtn("\uE8B7","工作区",ToggleWorkspace,Ui.Light,Ui.Blue).Space(4,0,18),3);
+            DiscussionEntry=Head.Put(Ui.LabelBtn("\uE8F2","讨论",ConfigureDiscussion,"",Ui.Blue).Padded(8,6).Space(0,0,4),1);
+            DiscussionEntry.ToolTip="设置自主讨论  Ctrl+D";
+            Head.Put(Ui.Icon("\uE721","搜索当前聊天  Ctrl+K",SearchMessages),2);
+            Head.Put(Ui.Icon("\uE902","群聊设置",()=>{if(LoadedProject)GroupDialog(C.Active);}).Space(4,0,5),3);
+            PanelToggle=Head.Put(Ui.LabelBtn("\uE8B7","工作区",ToggleWorkspace,Ui.Light,Ui.Blue).Space(4,0,18),4);
             PanelToggle.VerticalAlignment=VerticalAlignment.Center;
             MainArea.Put(new Border{Background=Ui.B(Ui.White),Child=Head,BorderThickness=Ui.M(0,0,0,1),BorderBrush=Ui.B(Ui.Line)});
             var area=MainArea.Put(Ui.G(),0,1);
@@ -129,6 +144,10 @@ namespace PairDesk {
             ScrollBottom.Margin=Ui.M(0,0,0,12);ScrollBottom.Visibility=Visibility.Collapsed;
             FeedScroll.ScrollChanged+=(s,e)=>ScrollBottom.Visibility=FeedScroll.ScrollableHeight-FeedScroll.VerticalOffset>200?Visibility.Visible:Visibility.Collapsed;
             var foot=Ui.Col();MainArea.Put(foot.Space(22,0,22,14),0,2);
+            LiveText=Ui.T("",14,Ui.Ink,false,true);
+            var liveScroll=Ui.Scroll(LiveText);liveScroll.MaxHeight=124;
+            LiveBox=Ui.Box(liveScroll,Ui.White,12,Ui.M(13,10,13,10),Ui.Line);
+            LiveBox.Visibility=Visibility.Collapsed;foot.Children.Add(LiveBox.Space(0,0,0,5));
             Activity=Ui.T("",12,Ui.Blue,true,true);
             Activity.MaxWidth=380;
             BusyBox=Ui.Box(Ui.Row(Ui.Dot("#4A75EE",7),Activity.Space(8)),Ui.Light,9,Ui.M(12,8,12,8)).Space(0,2,0,8);
@@ -161,6 +180,9 @@ namespace PairDesk {
                     e.Handled=true;if(!C.Busy)Post();
                 }
             };
+            DiscussionOptions=Ui.Btn("",ConfigureDiscussion,"#F2F6FF",Ui.Blue,"","设置轮数和调用预算  Ctrl+D").Padded(10,5);
+            DiscussionOptions.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            DiscussionOptions.Visibility=Visibility.Collapsed;
             var tools=Ui.G("a,a,a,a,a,*,a,a");
             AttachButton=tools.Put(Ui.Icon("\uE723","选择本地项目文件",Attach).Space(0,0,1));
             tools.Put(Ui.Icon("\uE910","提及成员",()=>Mention(Audience)),1);
@@ -218,6 +240,15 @@ namespace PairDesk {
             if(Directory.Exists(preferred))await SwitchProject(preferred);
             else EmptyProject();
             Timer.Start();
+            if(C.Settings.CheckUpdates)await CheckVersion(false);
+        }
+        void DrawLiveText(){
+            LiveBox.Visibility=C.Preview==""?Visibility.Collapsed:Visibility.Visible;
+            string text=C.Preview;
+            int start=Math.Max(0,text.Length-1400);
+            if(start>0&&Char.IsLowSurrogate(text[start]))start++;
+            LiveText.Text=(start==0?"":"…")+text.Substring(start);
+            ((ScrollViewer)LiveBox.Child).ScrollToEnd();
         }
         void EmptyProject(){
             Feed.Children.Clear();
@@ -329,7 +360,7 @@ namespace PairDesk {
                 var turn=C.CurrentRound==null?null:C.CurrentRound.FirstOrDefault(x=>x.AgentId==a.Id);
                 if(turn!=null){
                     caption=turn.Status;
-                    dotColor=caption=="失败"?"#FF948F":caption=="排队中"?"#ACBEDA":turn.ReplyId==null?"#FBC073":"#66D2AF";
+                    dotColor=caption=="失败"||caption=="未确认"?"#FF948F":caption=="排队中"?"#ACBEDA":busy||caption=="有异议"?"#FBC073":"#66D2AF";
                 }
                 r.Put(Ui.Row(Ui.Dot(dotColor,6),Ui.T(caption,11,"#ACBEDA").Space(5)),2);
                 var btn=Ui.Btn(r,()=>{if(!inGroup||!a.Enabled||!ready)EditAgent(a);else InsertMention(a.Name);},"",Ui.White,"",a.Name+" · "+a.Provider+" · 右键设置助手").Padded(9,6);
@@ -355,6 +386,7 @@ namespace PairDesk {
             SendButton.Content=Ui.Row(Ui.Glyph(busy?"\uE71A":"\uE724",15,busy?Ui.Red:Ui.White),Ui.T(busy?"停止":"发送",13,busy?Ui.Red:Ui.White,true).Space(6));
             AutomationProperties.SetName(SendButton,busy?"停止":"发送");
             ModeButton.IsEnabled=LevelButton.IsEnabled=AttachButton.IsEnabled=LoadedProject&&!busy;
+            DiscussionEntry.IsEnabled=DiscussionOptions.IsEnabled=LoadedProject&&!busy&&!Switching;
             AddGroup.IsEnabled=LoadedProject&&!busy;PlusAgent.IsEnabled=!busy;
         }
         async void Post() {
@@ -377,6 +409,9 @@ namespace PairDesk {
             if(e.Key==Key.OemComma){OpenSettings();e.Handled=true;}
             if(e.Key==Key.B){ToggleWorkspace();e.Handled=true;}
             if(e.Key==Key.P){DeliveryPreview();e.Handled=true;}
+            if(e.Key==Key.D){ConfigureDiscussion();e.Handled=true;}
+            if(e.Key==Key.T){TaskCenter();e.Handled=true;}
+            if(e.Key==Key.M){MemoryCenter();e.Handled=true;}
         }
     }
 }

@@ -76,9 +76,11 @@ namespace PairDesk {
             object obj;
             try{obj=Util.Json.DeserializeObject(json);}catch{throw new UserError("提议未返回有效的 JSON，未写入。请缩小范围或改用评审模式。");}
             var plan=new Proposal{Author=author,File=original.Path,BeforeHash=original.Hash,Summary=Util.Clip(Util.Str(obj,"summary").Trim(),1600),Need=reviews};
+            Util.CheckShare(plan.Summary);
             Util.Require(!String.IsNullOrEmpty(plan.Summary)&&Util.Get(obj,"edits") is object[],"提议缺少摘要或修改列表，未写入。");
             foreach(var e in Util.ArrayOf(Util.Get(obj,"edits"))) {
                 string from=Util.Get(e,"before") as string,to=Util.Get(e,"after") as string;
+                Util.CheckShare(from);Util.CheckShare(to);
                 Util.Require(!String.IsNullOrWhiteSpace(from)&&to!=null&&from.Length+to.Length<50000,"替换内容不完整或过长。");
                 Util.Require(part.Text.Contains(from.Replace("\r\n","\n")),"提议超出附件选区或原文不符，未写入。");
                 plan.Edits.Add(new Edit{Before=from,After=to});
@@ -225,8 +227,18 @@ namespace PairDesk {
             }
             return list;
         }
-        public Change Revert(Proposal plan,bool confirmed) {
-            Util.Require(confirmed&&plan.Status=="applied"&&plan.BeforeHash!=""&&plan.AfterHash!="","只能撤销亲自确认写入的版本。");
+        sealed class Prepared {
+            public Proposal Plan;
+            public SourceFile Before,After;
+            public byte[] Raw;
+            public List<Edit> Sorted;
+            public List<int> Offsets;
+            public Change Change;
+        }
+        public Change Write(Proposal plan,bool confirmed){return Batch(plan,false,confirmed).First();}
+        public Change Revert(Proposal plan,bool confirmed){return Batch(plan,true,confirmed).First();}
+        Prepared PrepareUndo(Proposal plan){
+            Util.Require(plan.Status=="applied"&&plan.BeforeHash!=""&&plan.AfterHash!="","只能撤销亲自确认写入的版本。");
             var now=Read(plan.File,true);
             Util.Require(now.Hash==plan.AfterHash,"文件在写入后又有改动，不能直接撤销。请先对比最新内容。");
             Util.Require(plan.ReverseOffsets.Count==plan.Edits.Count&&plan.Edits.Count>0,"找不到这次修改的回退位置。");
@@ -239,13 +251,10 @@ namespace PairDesk {
             var raw=now.Bytes(text);
             Util.Require(Util.Digest(raw)==plan.BeforeHash,"还原内容与原文件不一致，未执行撤销。");
             var diff=CompareText.Compare(now.Text,text);
-            Storage.Atomic(Resolve(plan.File),raw,plan.AfterHash);
-            var saved=Read(plan.File);Util.Require(saved.Hash==plan.BeforeHash,"撤销后文件再次变化，请检查内容。");
-            Index[plan.File]=saved;plan.Status="reverted";
-            return new Change{Path=plan.File,Actor="我",Kind="已撤销",Summary="撤销 · "+plan.Summary,Diff=diff};
+            return new Prepared{Before=now,Plan=plan,Raw=raw,Change=new Change{Path=plan.File,Actor="我",Kind="已撤销",Summary="撤销 · "+plan.Summary,Diff=diff}};
         }
-        public Change Write(Proposal plan,bool confirmed) {
-            Util.Require(confirmed&&plan.Status=="pending"&&plan.Need>0&&plan.Reviewed==plan.Need,"请先完成复核并明确确认。");
+        Prepared PrepareWrite(Proposal plan) {
+            Util.Require(plan.Status=="pending","提议已处理。");
             var src=Read(plan.File,true);
             string next=CompareText.ApplyInMemory(src,plan);
             byte[] raw=src.Bytes(next);
@@ -257,14 +266,45 @@ namespace PairDesk {
                 .OrderBy(e=>src.Text.IndexOf(e.Before,StringComparison.Ordinal)).ToList();
             var offsets=new List<int>();int shift=0;
             foreach(var e in sorted){offsets.Add(src.Text.IndexOf(e.Before,StringComparison.Ordinal)+shift);shift+=e.After.Length-e.Before.Length;}
-            Storage.Atomic(Resolve(plan.File),raw,plan.BeforeHash);
-            plan.Edits=sorted;plan.ReverseOffsets=offsets;
-            var saved=Read(plan.File);
-            Util.Require(saved.Hash==plan.AfterHash,"写入后文件又有变化，请先检查文件。");
-            Index[plan.File]=saved;
-            plan.Status="applied";
             var change=new Change{Path=plan.File,Actor=plan.Author,Kind="已写入",Summary=plan.Summary,Diff=delta};
-            plan.ChangeId=change.Id;return change;
+            return new Prepared{Before=src,Raw=raw,Plan=plan,Change=change,Sorted=sorted,Offsets=offsets};
+        }
+        public List<Change> Batch(Proposal plan,bool undo,bool confirmed){
+            Util.Require(confirmed&&(undo||plan.Need>0&&plan.Reviewed==plan.Need),"请先核对全部文件、完成复核并明确确认。");
+            var parts=plan.Parts().ToList();
+            Util.Require(parts.Count<=4&&parts.Select(p=>p.File).Distinct(StringComparer.OrdinalIgnoreCase).Count()==parts.Count,
+                "每批限 1–4 个不同文件。");
+            // Validate every byte and preview before replacing anything. A later filesystem
+            // failure rolls back only files still identical to the version we just wrote.
+            var batch=parts.Select(p=>undo?PrepareUndo(p):PrepareWrite(p)).ToList();
+            var written=new Stack<Prepared>();
+            try{
+                foreach(var item in batch){
+                    Storage.Atomic(Resolve(item.Plan.File),item.Raw,item.Before.Hash);
+                    written.Push(item);
+                }
+                foreach(var item in batch){
+                    item.After=Read(item.Plan.File);
+                    Util.Require(item.After.Hash==Util.Digest(item.Raw),"操作期间文件发生变化。");
+                }
+            }catch{
+                var conflicts=new List<string>();
+                foreach(var item in written){
+                    try{
+                        Storage.Atomic(Resolve(item.Plan.File),item.Before.Bytes(item.Before.Text),Util.Digest(item.Raw));
+                        Index[item.Plan.File]=Read(item.Plan.File);
+                    }catch{conflicts.Add(item.Plan.File);}
+                }
+                if(conflicts.Count!=0)throw new UserError("无法安全还原部分文件，请立即检查 "+String.Join("、",conflicts));
+                throw;
+            }
+            foreach(var item in batch){
+                var part=item.Plan;
+                Index[part.File]=item.After;
+                if(!undo){part.Edits=item.Sorted;part.ReverseOffsets=item.Offsets;part.ChangeId=item.Change.Id;}
+                part.Status=undo?"reverted":"applied";
+            }
+            return batch.Select(p=>p.Change).ToList();
         }
     }
 }

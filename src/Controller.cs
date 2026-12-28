@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 
 namespace PairDesk {
-    public class Controller {
+    public partial class Controller {
         public Storage Store;
         public AppSettings Settings;
         public Workspace Project;
@@ -28,6 +28,7 @@ namespace PairDesk {
             Store=new Storage(data);
             Settings=Store.Load<AppSettings>("settings.json")??AppSettings.Defaults();
             Settings.Size=Math.Max(13,Math.Min(19,Settings.Size));Settings.Timeout=Math.Max(15,Math.Min(900,Settings.Timeout));
+            Settings.TaskLimit=Math.Max(1,Math.Min(12,Settings.TaskLimit));
         }
         public void SaveSettings(){Store.Save("settings.json",Settings);}
         public void Save(){
@@ -68,6 +69,11 @@ namespace PairDesk {
                 Util.Require(saved.Path.Equals(next.Root,StringComparison.OrdinalIgnoreCase)&&saved.Rooms.Count>0,"工作区记录与当前目录不一致。");
                 if(!saved.Rooms.Any(x=>x.Id==saved.Current))saved.Current=saved.Rooms[0].Id;
                 State=saved;Project=next;Files.Clear();
+                foreach(var item in State.Jobs.SelectMany(j=>j.Items).Where(i=>i.Status=="running"))item.Status="stopped";
+                foreach(var m in saved.Rooms.SelectMany(r=>r.Messages).Where(m=>m.Discussion!=null&&m.Discussion.Outcome=="running")){
+                    m.Discussion.Finish("interrupted");
+                    m.Text=m.Discussion.Summary();
+                }
                 foreach(var m in saved.Rooms.SelectMany(r=>r.Messages).Where(m=>m.Round!=null))
                     foreach(var member in m.Round)
                         if(member.Status=="排队中"||member.Status=="回复中"||member.Status=="拟改中"||member.Status=="复核中")
@@ -159,20 +165,20 @@ namespace PairDesk {
         public void Undo(Message m,bool confirmed){
             EnsureFree();Util.Require(!Scanning,"工作区正在更新，请稍后重试。");
             Util.Require(Active.Messages.Contains(m)&&m.Proposal!=null,"只能从当前群撤销改动。");
-            var c=Project.Revert(m.Proposal,confirmed);
-            RecordChange(c);Active.Log("撤销完成",c.Path,"success");
-            Active.Messages.Add(new Message{Sender="system",Kind="notice",Text="已撤销本次写入，逐字节核对通过。  "+c.Path});Save();Updated();
+            foreach(var c in Project.Batch(m.Proposal,true,confirmed))RecordChange(c);
+            Active.Log("撤销完成",m.Proposal.Label(),"success");
+            Active.Messages.Add(new Message{Sender="system",Kind="notice",Text="已撤销本次写入，逐字节核对通过。  "+m.Proposal.Label()});Save();Updated();
         }
         public void Decide(Message m,bool apply,bool confirmed) {
             EnsureFree();Util.Require(!Scanning,"工作区正在更新，请稍后确认。");
             Util.Require(Active.Messages.Contains(m)&&m.Proposal!=null,"提议并不属于当前群。");
             var p=m.Proposal;Util.Require(p.Status=="pending"||(!apply&&p.Status=="incomplete"),"这份提议已经处理。");
             if(apply) {
-                var c=Project.Write(p,confirmed);RecordChange(c);Active.Log("用户确认写入",p.File+"  +"+c.Diff.Added+" −"+c.Diff.Removed,"success");
+                foreach(var c in Project.Batch(p,false,confirmed)){RecordChange(c);Active.Log("用户确认写入",c.Path+"  +"+c.Diff.Added+" −"+c.Diff.Removed,"success");}
             }else{
-                p.Status="discarded";Active.Log("已放弃提议",p.File);
+                foreach(var part in p.Parts())part.Status="discarded";Active.Log("已放弃提议",p.Label());
             }
-            Active.Messages.Add(new Message{Sender="system",Kind="notice",Text=apply?"已写入 "+p.File+"，尚未运行项目测试。":"已放弃提议，文件未更改。"});
+            Active.Messages.Add(new Message{Sender="system",Kind="notice",Text=apply?"已写入 "+p.Label()+"，尚未运行项目测试。":"已放弃提议，文件未更改。"});
             Save();Updated();
         }
         public void Attach(string rel,int start,int end) {
@@ -180,8 +186,8 @@ namespace PairDesk {
             string text=f.Range(start,end);
             Util.Require(!String.IsNullOrWhiteSpace(text),"选区没有文本。");
             Util.CheckShare(text);
-            var keep=Files.Where(a=>a.Path!=rel).ToList();
-            Util.Require(keep.Count<(Active.Mode==2?1:4),"协作修改一次选一个文件，其他模式最多可选 4 个文件。");
+            var keep=Files.Where(a=>!String.Equals(a.Path,rel,StringComparison.OrdinalIgnoreCase)).ToList();
+            Util.Require(keep.Count<4,"一次最多选择 4 个文件。");
             Util.Require(keep.Sum(a=>a.Text.Length)+text.Length<=Clients.Context[Active.Level],"超过当前档位的附件上限，请缩小选区或提高档位。");
             keep.Add(new Attachment{Path=rel,First=start,Last=end,Text=text,Hash=f.Hash});
             Files=keep;
@@ -211,20 +217,28 @@ namespace PairDesk {
             var agents=Recipients(question);
             Util.Require(agents.Count>0&&agents.Count<=8,"请在群设置中选择 1 到 8 位可用助手。");
             int mode=room.Mode,level=room.Level;
+            if(mode==Discussion.Mode)Discussion.Validate(room,agents);
             Util.Require(mode!=2||agents.Count>=2,"协作修改需要至少两位助手，一位提议，其他成员复核。");
-            Util.Require(mode!=2||Files.Count==1,"协作修改需要附上一个可修改的文件。");
+            Util.Require(mode!=2||Files.Count>=1&&Files.Count<=4,"协作修改需要附上 1–4 个可修改的文件。");
             Util.Require(Files.Sum(f=>f.Text.Length)<=Clients.Context[level],"附件超过当前档位上限。");
             foreach(var agent in agents)agent.Validate(true);
-            var attachments=Files.ToList();SourceFile original=null;
+            var attachments=Files.ToList();
             foreach(var file in attachments){
-                original=Project.Read(file.Path,mode==2);
+                var original=Project.Read(file.Path,mode==2);
                 Util.Require(original.Hash==file.Hash&&original.Range(file.First,file.Last)==file.Text,"附件已变化。请重新选择后再发。");
             }
             var cited=room.Messages.FirstOrDefault(m=>m.Id==room.QuoteId);
-            string quote=cited==null?"":cited.Name+"  "+Util.Clip(cited.Text,2600);
+            if(mode==2&&cited!=null&&cited.Discussion!=null)
+                Util.Require(cited.Discussion.Adopted,"引用的方案尚未采纳或已撤回。请重新采纳，或移除引用后编辑草稿。");
+            string quote=Quotation(room,cited);
             var request=new Message{Sender="user",Color="user",Name=Settings.Owner,Text=question,Quote=quote,Mode=Clients.Modes[mode]+" · "+Clients.Levels[level],File=String.Join("\n",attachments.Select(a=>a.Path+"  "+a.First+"–"+a.Last+" 行"))};
             var history=new Room{Messages=room.Messages.ToList()};
+            if(mode==Discussion.Mode){
+                await Discuss(room,request,history,agents,attachments,cited);
+                return;
+            }
             var calls=new List<string>();
+            var prior=new List<string>();
             var notes=new List<string>();
             Proposal plan=null;
             var cts=Running=new CancellationTokenSource();
@@ -245,18 +259,19 @@ namespace PairDesk {
                     room.Log(caption+" · "+a.Name,a.Provider+" · "+(a.Model==""?"默认模型":a.Model));
                     ProgressChanged();
                     try{
-                        string payload=Clients.ContextPayload(history,question,attachments,quote,calls,plan,level);
-                        var answer=await Send(a,Clients.SystemPrompt(a,mode,level,stage),payload,level,Settings.Timeout,cts.Token);
+                        string payload=Clients.ContextPayload(history,question,attachments,quote,calls,plan,level,null,SharedNotes());
+                        var answer=await InvokeMember(a,Clients.SystemPrompt(a,mode,level,stage,attachments.Count),payload,level,stage,cts.Token);
                         cts.Token.ThrowIfCancellationRequested();
-                        var msg=new Message{Sender=a.Id,Name=a.Name,Color=a.Color,Text=answer.Text,Model=answer.Model,Request=request.Id};
+                        var msg=new Message{Sender=a.Id,Name=a.Name,Color=a.Color,Text=answer.Text,Model=answer.Model,Request=request.Id,Tokens=answer.Tokens};
                         if(stage=="propose"){
-                            plan=CompareText.Parse(original,attachments.Single(),answer.Text,a.Name,agents.Count-1);
+                            plan=ParseProposal(attachments,answer.Text,a.Name,agents.Count-1);
                             msg.Text=plan.Summary;
                             if(plan.Edits.Count>0){msg.Kind="proposal";msg.Proposal=plan;msg.File=plan.File;}
                         }else if(stage=="review"){
                             msg.Kind="review";plan.Reviewed++;notes.Add(a.Name+"  "+answer.Text);plan.Review=String.Join("\n\n",notes);
                         }
                         room.Messages.Add(msg);
+                        prior.Add(msg.Id);
                         member.ReplyId=msg.Id;
                         member.Status=stage=="review"?"已复核":stage=="propose"?(plan.Edits.Count==0?"无改动":"已提议"):"已回复";
                         calls.Add(a.Name+"  "+msg.Text);
@@ -267,7 +282,8 @@ namespace PairDesk {
                     catch(Exception ex) {
                         string err=Util.Message(ex);
                         room.Log("未完成 · "+a.Name,err,"error");
-                        room.Messages.Add(new Message{Sender="system",Name=a.Name,Text=a.Name+" · "+err,Kind="error",Request=request.Id});
+                        room.Messages.Add(new Message{Sender="system",Name=a.Name,Text=a.Name+" · "+err,Kind="error",Request=request.Id,
+                            Retry=Ticket(a,stage,mode,level,history,attachments,prior)});
                         member.Status="失败";member.ReplyId=room.Messages.Last().Id;
                         Save();Updated();
                         if(stage=="propose")break;
