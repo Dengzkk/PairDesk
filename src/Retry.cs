@@ -76,7 +76,7 @@ namespace PairDesk {
                 var answer=await Recall(agent,info,request,history,files,plan,null);
                 var msg=new Message{Sender=agent.Id,Name=agent.Name,Color=agent.Color,Text=answer.Text,Model=answer.Model,Request=request.Id,Tokens=answer.Tokens};
                 if(review){
-                    msg.Kind="review";plan.Reviewed++;plan.Review+=(plan.Review==""?"":"\n\n")+agent.Name+"  "+answer.Text;
+                    msg.Kind="review";plan.AddReview(agent.Name,answer.Text);
                     if(plan.Reviewed==plan.Need)plan.Status="pending";
                 }else if(lead){
                     plan=ParseProposal(files,answer.Text,agent.Name,request.Round.Count-1);

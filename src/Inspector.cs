@@ -297,9 +297,12 @@ namespace PairDesk {
             if(part.Diff.Clipped){can=false;sheet.Body.Children.Add(Ui.T("差异过长，仅展示部分行。",12,Ui.Red).Space(0,7));}
             }
             if(p!=null){
-                sheet.Body.Children.Add(Ui.T(PlanStatus(p),13,Ui.Blue,true).Space(0,17,0,8));
+                sheet.Body.Children.Add(Ui.T(PlanStatus(p),13,p.Rejected>0?Ui.Red:Ui.Blue,true).Space(0,17,0,8));
                 if(!String.IsNullOrWhiteSpace(p.Review))sheet.Body.Children.Add(Ui.Box(Ui.Rich(p.Review,14),Ui.Surface,10,new Thickness(14)));
-                sheet.Body.Children.Add(Ui.T("复核意见可能包含反对理由。确认会将上面的差异写入原文件，不自动运行测试。",12,Ui.Muted,false,true).Space(0,9));
+                string tip=p.Rejected>0?
+                    "注意：有成员明确反对当前差异。只有你判断其意见不成立时才勾选写入；程序不会自动运行测试。":
+                    "复核意见按模型返回的首行结论统计，仍需你核对正文。确认会将差异写入原文件，不自动运行测试。";
+                sheet.Body.Children.Add(Ui.T(tip,12,p.Rejected>0?Ui.Red:Ui.Muted,false,true).Space(0,9));
             }
             sheet.AddAction("引用到聊天",()=>{
                 var b=new System.Text.StringBuilder("请检查这些改动，说明风险和验收方法。\n");
@@ -330,7 +333,8 @@ namespace PairDesk {
             }
             sheet.AddAction("关闭",sheet.Close);
             if(can){
-                var checkbox=new CheckBox{Content="已核对全部 "+parts.Length+" 个文件，同意写入",VerticalAlignment=VerticalAlignment.Center};
+                string checkLabel=p.Rejected>0?"我已阅读反对意见，仍要写入全部 "+parts.Length+" 个文件":"已核对全部 "+parts.Length+" 个文件，同意写入";
+                var checkbox=new CheckBox{Content=checkLabel,VerticalAlignment=VerticalAlignment.Center};
                 sheet.Actions.Children.Add(checkbox.Space(18,0,8));
                 var commit=sheet.AddAction("确认写入",()=>{
                     try{C.Decide(message,true,checkbox.IsChecked==true);sheet.Close();Notify("已写入文件。请按工程规则验证。");}

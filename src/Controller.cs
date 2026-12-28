@@ -239,7 +239,6 @@ namespace PairDesk {
             }
             var calls=new List<string>();
             var prior=new List<string>();
-            var notes=new List<string>();
             Proposal plan=null;
             var cts=Running=new CancellationTokenSource();
             CurrentRound=request.Round=agents.Select(a=>new RoundMember{AgentId=a.Id,Name=a.Name}).ToList();
@@ -268,7 +267,8 @@ namespace PairDesk {
                             msg.Text=plan.Summary;
                             if(plan.Edits.Count>0){msg.Kind="proposal";msg.Proposal=plan;msg.File=plan.File;}
                         }else if(stage=="review"){
-                            msg.Kind="review";plan.Reviewed++;notes.Add(a.Name+"  "+answer.Text);plan.Review=String.Join("\n\n",notes);
+                            msg.Kind="review";plan.AddReview(a.Name,answer.Text);
+                            if(plan.Reviewed==plan.Need)plan.Status="pending";
                         }
                         room.Messages.Add(msg);
                         prior.Add(msg.Id);

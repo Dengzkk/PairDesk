@@ -1,0 +1,23 @@
+name: build-and-test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows-net48:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build client and tests (.NET Framework 4.8)
+        shell: powershell
+        run: |
+          .\build.ps1
+          .\build.ps1 -Tests
+      - name: Run core logic tests
+        shell: powershell
+        run: |
+          $qa = Join-Path $env:GITHUB_WORKSPACE "QA-ci"
+          & .\PairDesk.Tests.exe $qa --core
+          if ($LASTEXITCODE -ne 0) { throw "Core tests failed: $LASTEXITCODE" }

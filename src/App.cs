@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 [assembly: AssemblyTitle("PairDesk")]
 [assembly: AssemblyDescription("Windows desktop team conversations and reviewed changes")]
-[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.3.2.0")]
 [assembly: AssemblyCompany("PairDesk")]
 namespace PairDesk {
     public static class Program {

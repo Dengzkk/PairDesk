@@ -164,7 +164,9 @@ namespace PairDesk {
             if(p.Status=="discarded")return "已放弃，原文件未改动";
             if(p.Status=="incomplete")return "复核未完成，不能写入";
             if(p.Need!=p.Reviewed)return "正在复核  "+p.Reviewed+" / "+p.Need;
-            return "已收到 "+p.Reviewed+" 份复核意见，等你决定";
+            if(p.Rejected>0)return "有 "+p.Rejected+" 位复核者明确反对 · 点开后慎重决定";
+            if(p.Approved+p.Rejected<p.Reviewed)return "已收到 "+p.Reviewed+" 份意见（含未标明结论），等你决定";
+            return "复核通过 "+p.Approved+" / "+p.Need+" · 等你最终确认";
         }
         void InsertMention(string who) {
             if(!LoadedProject)return;

@@ -16,7 +16,7 @@ namespace PairDesk {
             readonly StringBuilder output=new StringBuilder();
             readonly Stopwatch timer=Stopwatch.StartNew();
             int shown;
-            public bool Complete;
+            public bool Complete,StopSeen;
             public StreamState(Agent agent,string secret,Action<string> preview){
                 anthropic=agent.Provider=="Anthropic Messages";responses=agent.Provider=="OpenAI Responses";
                 Result.Model=agent.Model;key=secret;live=preview;
@@ -56,6 +56,7 @@ namespace PairDesk {
                     var choice=Util.ArrayOf(Util.Get(o,"choices")).FirstOrDefault();
                     string finish=Util.Str(choice,"finish_reason");
                     if(finish!=""&&finish!="stop")throw new UserError("流式回复未正常完成，请核对输出上限和模型配置。");
+                    if(finish=="stop")StopSeen=true;
                     part=Util.Str(Util.Get(choice,"delta"),"content");
                 }
                 if(part.Length==0)return;
@@ -77,7 +78,7 @@ namespace PairDesk {
                 Util.CheckShare(value);
             }
             public Answer End(){
-                Util.Require(Complete,"连接提前结束，未保存部分回复。可单独重试该成员。");
+                Util.Require(Complete||StopSeen,"连接提前结束，未保存部分回复。可单独重试该成员。");
                 Result.Text=output.ToString();CheckText(Result.Text);return Result;
             }
         }
@@ -87,13 +88,16 @@ namespace PairDesk {
             using(token.Register(()=>stream.Dispose()))
             using(var reader=new StreamReader(stream,Util.Utf,false,2048,true)){
                 var chars=new char[2048];var line=new StringBuilder();
+                int stopTailEvents=0;bool eof=false;
                 try{
-                    while(!state.Complete){
+                    // Some OpenAI-compatible gateways close right after finish_reason=stop without sending [DONE].
+                    // Keep reading briefly after finish_reason so trailing usage chunks and [DONE] are still counted.
+                    while(!state.Complete&&stopTailEvents<=8){
                         token.ThrowIfCancellationRequested();
                         int read=await reader.ReadAsync(chars,0,chars.Length).ConfigureAwait(false);
-                        if(read==0)break;
+                        if(read==0){eof=true;break;}
                         consumed+=read;Util.Require(consumed<=2097152,"流式数据超过上限。");
-                        for(int i=0;i<read&&!state.Complete;i++){
+                        for(int i=0;i<read&&!state.Complete&&stopTailEvents<=8;i++){
                             char ch=chars[i];
                             if(ch=='\r')continue;
                             if(ch!='\n'){line.Append(ch);continue;}
@@ -103,11 +107,12 @@ namespace PairDesk {
                                 block.Append(s.Substring(5).TrimStart());
                             }else if(s.Length==0&&block.Length>0){
                                 state.Event(block.ToString());block.Clear();
+                                if(state.StopSeen)stopTailEvents++;
                             }
                         }
                     }
                     token.ThrowIfCancellationRequested();
-                    if(!state.Complete){
+                    if(!state.Complete&&eof){
                         if(line.ToString().StartsWith("data:",StringComparison.Ordinal))block.Append(line.ToString().Substring(5).TrimStart());
                         if(block.Length>0)state.Event(block.ToString());
                     }

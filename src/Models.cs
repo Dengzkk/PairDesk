@@ -43,6 +43,16 @@ namespace PairDesk {
             if (Sensitive(text))throw new UserError("回复可能包含敏感凭据，未显示、保存或转发。");
             return text.Trim();
         }
+        // Returns "approve", "reject" or "" when the reviewer omitted the required verdict line.
+        internal static string ReviewVerdict(string text) {
+            if(String.IsNullOrWhiteSpace(text))return "";
+            string first="";
+            foreach(var line in Regex.Split(text.Trim(),@"\r?\n")){if(line.Trim().Length>0){first=line;break;}}
+            first=Regex.Replace(first,@"[\s*#`]+","");
+            if(Regex.IsMatch(first,@"^结论[:：](通过|同意)$"))return "approve";
+            if(Regex.IsMatch(first,@"^结论[:：](反对|不同意)$"))return "reject";
+            return "";
+        }
         internal static Dictionary<string,object> Obj(object x) {return x as Dictionary<string,object> ?? new Dictionary<string,object>();}
         internal static object Get(object x,string field) { object value;return Obj(x).TryGetValue(field,out value)?value:null; }
         internal static string Str(object x,string field){return Get(x,field) as string ?? "";}
@@ -170,8 +180,15 @@ namespace PairDesk {
         public string Label(){return More.Count==0?File:(More.Count+1)+" 个文件";}
         public Delta Totals(){return new Delta{Added=Parts().Sum(p=>p.Diff.Added),Removed=Parts().Sum(p=>p.Diff.Removed)};}
         public string File="",BeforeHash="",AfterHash="",Status="pending",Summary="",Author="",Review="",ChangeId="";
-        public int Need,Reviewed;
+        public int Need,Reviewed,Approved,Rejected;
         public List<Edit> Edits=new List<Edit>();
+        public void AddReview(string author,string text){
+            string verdict=Util.ReviewVerdict(text);
+            string tag="[未标明结论] ";
+            if(verdict=="approve"){Approved++;tag="[通过] ";}
+            else if(verdict=="reject"){Rejected++;tag="[反对] ";}
+            Reviewed++;Review=(Review.Length==0?"":Review+"\n\n")+tag+author+"  "+(text??"").Trim();
+        }
         public List<int> ReverseOffsets=new List<int>();
         public Delta Diff;
     }

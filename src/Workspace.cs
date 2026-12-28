@@ -127,7 +127,9 @@ namespace PairDesk {
         public int Hidden;
         public Dictionary<string,SourceFile> Index=new Dictionary<string,SourceFile>(StringComparer.OrdinalIgnoreCase);
         static readonly Regex DirBlock=new Regex(@"(?i)^(?:\.|node_modules$|library$|temp$|logs$|build(?:_.*)?$|archive$|usersettings$|obj$|bin$|dist$|localdata$|collab$|coverage$|__pycache__$|vendor$|packages$|target$|debug$|release$|artsource$|memorycaptures$|saved$|intermediate$)");
-        static readonly Regex FileBlock=new Regex(@"(?i)(?:^\.|api[-_]?key|private[-_]?key|\.min\.|secret|credential|token|password|^auth\.|^id_(?:rsa|dsa|ed25519|ecdsa)|^package-lock\.|^yarn\.lock|^appsettings\.|\.env(?:\.|$)|^config\.(json|toml|ini)|^settings(?:\.local)?\.json|^launchsettings\.)");
+        static readonly Regex FileBlock=new Regex(@"(?i)^(?:\.|appsettings(?:\..+)?\.json$|credentials?(?:\.json|\.ya?ml|\.toml)?$|secrets?(?:\.json|\.ya?ml|\.toml)?$|tokens?\.(?:json|ya?ml|toml|txt)$|passwords?\.(?:txt|json|csv|ya?ml)$|api[-_]?keys?\.(?:txt|json|ya?ml|toml|key)$|id_(?:rsa|dsa|ed25519|ecdsa)(?:\.pub)?$|.*\.(?:pfx|p12|pem|key|keystore|jks)$|package-lock\.|yarn\.lock|pnpm-lock\.|config\.(?:json|toml|ini)$|settings(?:\.local)?\.json$|launchsettings\.|.*\.min\.)");
+        // Credential-shaped filenames stay hidden; ordinary source names such as TokenService.cs rely on content scanning.
+        internal static bool FileNameBlocked(string name){return name==null||FileBlock.IsMatch(name)||Regex.IsMatch(name,@"(?i)(?:^|/)\.env(?:\.|$)");}
         static readonly Regex Supported=new Regex(@"\.(?:cs|py|go|java|kt|swift|scala|ts|tsx|js|jsx|cjs|mjs|vue|svelte|rs|rb|css|scss|less|html|htm|xaml|xml|cpp|c|h|hpp|lua|sh|ps1|sql|md|txt|yml|yaml|json|uss|uxml|shader|hlsl|gd|dart|php|toml|cfg|fs|vb|csproj|sln)$",RegexOptions.IgnoreCase);
         static readonly Regex WritableExt=new Regex(@"\.(?:cs|py|go|java|kt|swift|ts|tsx|js|jsx|mjs|cjs|vue|svelte|rs|rb|css|scss|less|html|xaml|cpp|c|h|hpp|lua|sql|md|txt|uss|uxml|shader|hlsl|gd|dart|php|fs|vb)$",RegexOptions.IgnoreCase);
         static readonly Regex ProtectedName=new Regex(@"(?i)(?:^AGENTS\.md$|^AI_CHANGELOG\.md$|^LICENSE|^CHANGELOG\.md$|^UI_SPEC\.md$|^DEVLOG\.md$|(?:Test|Tests|Check|GoldenRunner|Baseline)\.cs$)");
@@ -163,7 +165,7 @@ namespace PairDesk {
         }
         private SourceFile Inspect(string rel){
             string full=Resolve(rel),name=Path.GetFileName(full);
-            if(!Supported.IsMatch(name)||FileBlock.IsMatch(name))return null;
+            if(!Supported.IsMatch(name)||FileNameBlocked(name))return null;
             var fi=new FileInfo(full);
             if(!fi.Exists||fi.Length>Limit)return null;
             byte[] raw;
@@ -201,7 +203,7 @@ namespace PairDesk {
                 }
                 foreach(string file in files.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase)){
                     string name=Path.GetFileName(file);
-                    if(!Supported.IsMatch(name)||FileBlock.IsMatch(name))continue;
+                    if(!Supported.IsMatch(name)||FileNameBlocked(name))continue;
                     if(fresh.Index.Count>=4500||total>=42000000){fresh.Truncated=true;return fresh;}
                     string rel=file.Substring(Root.Length+1).Replace('\\','/');
                     try{

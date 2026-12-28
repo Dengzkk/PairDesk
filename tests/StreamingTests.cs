@@ -28,6 +28,9 @@ namespace PairDesk {
                 server=Task.Run(()=>ServeOne(listener,200,text,true,async ()=>{displayed=await Task.WhenAny(early.Task,Task.Delay(2500))==early.Task;}));
                 await c.Ask("@主笔 需要一个过程。");await server;
                 Pass(displayed&&!seen.Contains("HIDDEN")&&c.Preview==""&&c.Active.Messages.Last().Text==first+"完成。"&&c.State.Usage.Last().Tokens==37,"Text arrives before the terminal event, reasoning stays hidden and trailing usage is counted");
+                string noDone="data: {\"choices\":[{\"delta\":{\"content\":\"无结束标记收尾\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5},\"choices\":[]}\n\n";
+                server=Task.Run(()=>ServeOne(listener,200,noDone,true));await c.Ask("@主笔 网关直接断流。");await server;
+                Pass(c.Active.Messages.Last().Text=="无结束标记收尾"&&c.State.Usage.Last().Tokens==5,"Gateway closing after finish_reason without [DONE] keeps the reply and trailing usage");
                 agent.Provider="Anthropic Messages";
                 text="event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"a\",\"usage\":{\"input_tokens\":22,\"output_tokens\":1}}}\n\n"+
                     "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"HIDDEN\"}}\n\n"+

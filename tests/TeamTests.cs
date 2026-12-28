@@ -15,6 +15,7 @@ namespace PairDesk {
             await RetryTests();
             await MultiFileTests();
             await PrivacyTests();
+            ReviewAndCodexGuardTests();
             TestCommunity();
             await LegacyData();
             await NewUserSetup();
@@ -33,6 +34,23 @@ namespace PairDesk {
             Pass(c.Active.Members.SequenceEqual(new[]{pending.Id,configured.Id}),"Reopening never silently edits an existing roster");
             var before=Script(c,"不应发送");await RejectTask(()=>c.Ask("成员尚未就绪"),"An unavailable explicitly selected member blocks sending instead of silently rerouting");
             Pass(before.Count==0,"Unavailable members cannot incur partial charges");
+        }
+        static void ReviewAndCodexGuardTests(){
+            string sample="apply_patch_freeform                 removed            false\nmulti_agent                          stable             true\nshell_tool                          stable             true\nhooks                                stable             true\n";
+            var features=Clients.ParseCodexFeatures(sample);
+            Pass(features.Contains("multi_agent")&&features.Contains("shell_tool")&&features.Count==4,"Codex feature list parser keeps only real feature names");
+            var opts=Clients.CodexExecOptions("C:\\temp\\pd",features,new[]{"srv_a"},"gpt-test");
+            Pass(!opts.Contains("--no-subagents")&&!opts.Contains("--no-read-memories")&&!opts.Contains("--web-search")&&opts.Contains("multi_agent")&&!opts.Contains("apps")&&opts.Contains("mcp_servers.srv_a.enabled=false")&&opts.Last()=="-","Codex options avoid unsupported CLI flags and disable only supported features and MCP servers");
+            var fallback=Clients.CodexExecOptions("C:\\temp\\pd",null,new string[0],null);
+            Pass(Clients.RemoveUnsupportedCodexOption(fallback,"Error: Unknown feature flag: multi_agent_v2")&&!fallback.Contains("multi_agent_v2")&&fallback.Contains("multi_agent"),"Startup feature rejection prunes only the offending feature flag");
+            Pass(Clients.RemoveUnsupportedCodexOption(fallback,"Error loading config.toml: unknown configuration field `web_search` in -c/--config override")&&!fallback.Contains("web_search=\"disabled\""),"Older Codex config rejection removes only the web_search override");
+            int count=fallback.Count;
+            Pass(!Clients.RemoveUnsupportedCodexOption(fallback,"connection reset by peer")&&fallback.Count==count,"Network failures never trigger blind CLI retries");
+            Pass(Util.ReviewVerdict("结论：通过\n边界没问题")=="approve"&&Util.ReviewVerdict("**结论：反对**\n有阻断问题")=="reject"&&Util.ReviewVerdict("我觉得还行")=="","Reviewer verdict recognizes explicit first-line labels only");
+            var p=new Proposal();p.AddReview("甲","结论：反对\n不能写");p.AddReview("乙","结论：通过");
+            var round=Util.Json.Deserialize<Proposal>(Util.Json.Serialize(p));
+            Pass(round.Reviewed==2&&round.Rejected==1&&round.Approved==1&&round.Review.Contains("[反对] 甲"),"Review counts and verdict labels survive JSON persistence");
+            Pass(!Workspace.FileNameBlocked("TokenService.cs")&&!Workspace.FileNameBlocked("auth.ts")&&!Workspace.FileNameBlocked("passwordValidator.cs")&&Workspace.FileNameBlocked("appsettings.json")&&Workspace.FileNameBlocked("credentials.json")&&Workspace.FileNameBlocked("token.json")&&Workspace.FileNameBlocked(".env")&&Workspace.FileNameBlocked("api-key.txt")&&Workspace.FileNameBlocked("bundle.min.js"),"Source names with token/auth/password remain readable while credential files stay blocked");
         }
         static async Task LegacyData(){
             string path=Path.Combine(dir,"旧工作区");Directory.CreateDirectory(path);

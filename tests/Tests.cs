@@ -338,7 +338,7 @@ namespace PairDesk {
                 output=Path.GetFullPath(args[0]);Directory.CreateDirectory(output);
                 dir=Path.Combine(output,"case-"+Util.Id());Directory.CreateDirectory(dir);
                 app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};Ui.Resources();
-                app.DispatcherUnhandledException+=(s,e)=>{Console.Error.WriteLine(e.Exception);e.Handled=true;app.Shutdown(1);};
+                app.DispatcherUnhandledException+=(s,e)=>{Console.Error.WriteLine(e.Exception);code=1;e.Handled=true;app.Shutdown(1);};
                 app.Startup+=async(s,e)=>{
                     try{await Run(args);code=0;}catch(Exception ex){Console.Error.WriteLine(ex.ToString());}
                     finally{if(main!=null)main.Timer.Stop();app.Shutdown(code);}

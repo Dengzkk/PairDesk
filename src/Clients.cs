@@ -73,7 +73,7 @@ namespace PairDesk {
             if(stage=="propose")return common+
                 "\n你是唯一的改动提议者。只修改本次提供的一个附件所选区间，最小化改动。必须只输出一个纯 JSON 对象 {\"summary\":\"简短中文摘要和风险\",\"edits\":[{\"before\":\"唯一匹配的原文，包含准确换行、缩进和足够上下文\",\"after\":\"替换后原文\"}]}。至多八处连续且互不重叠的替换。不输出 Markdown 围栏。不能安全处理时在 summary 说明原因并把 edits 设为空数组。你不能自行写入。";
             if(stage=="review")return common+
-                "\n你是独立复核者。逐项核对给出的拟议差异、原始选区与需求，优先说出会导致错误的具体变更，附验收方式。没有问题也要说明未验证部分。不要假设提议已经写入。";
+                "\n你是独立复核者。逐项核对给出的拟议差异、原始选区与需求，优先说出会导致错误的具体变更，附验收方式。第一行必须单独写「结论：通过」或「结论：反对」。只要存在未解决的高风险或阻断问题、关键证据缺失，或你认为不该按当前差异写入，就写「结论：反对」。没有问题也要说明未验证部分。不要假设提议已经写入。";
             if(mode==1)return common+"\n请独立评审，核对证据、行号和边界，指出实际影响和优先级。其他成员的观点可供对照，不盲目附和。";
             return common+"\n若有同伴刚刚回复，优先补充新信息或指出分歧，简短问题不必套模板。";
         }
@@ -191,6 +191,36 @@ namespace PairDesk {
             answer.OutputTokens=CountTokens(usage,"output_tokens")??CountTokens(usage,"completion_tokens")??answer.OutputTokens;
             answer.Tokens=CountTokens(usage,"total_tokens")??((answer.InputTokens??0)+(answer.OutputTokens??0));
         }
+        static readonly string[] CodexDisableFeatures={"shell_tool","unified_exec","multi_agent","multi_agent_v2","memories","apps","plugins","hooks","standalone_web_search","browser_use","browser_use_external","computer_use"};
+        internal static HashSet<string> ParseCodexFeatures(string text) {
+            var set=new HashSet<string>(StringComparer.Ordinal);
+            foreach(Match m in Regex.Matches(text??"",@"^\s*([A-Za-z0-9_]+)\s+[^\r\n]+?\s+(?:true|false)\s*$",RegexOptions.Multiline,TimeSpan.FromMilliseconds(250)))
+                set.Add(m.Groups[1].Value);
+            return set;
+        }
+        internal static List<string> CodexExecOptions(string folder,HashSet<string> supported,IEnumerable<string> mcpNames,string model) {
+            var args=new List<string>{"exec","-C",folder,"-s","read-only","--skip-git-repo-check","--ephemeral"};
+            foreach(string f in CodexDisableFeatures)if(supported==null||supported.Contains(f)){args.Add("--disable");args.Add(f);}
+            args.AddRange(new[]{"-c","web_search=\"disabled\"","--json","--color","never"});
+            foreach(string n in mcpNames){args.Add("-c");args.Add("mcp_servers."+n+".enabled=false");}
+            if(!String.IsNullOrEmpty(model))args.AddRange(new[]{"--model",model});
+            args.Add("-");
+            return args;
+        }
+        internal static bool RemoveUnsupportedCodexOption(List<string> args,string detail) {
+            var m=Regex.Match(detail??"",@"Unknown feature flag:\s*([A-Za-z0-9_]+)");
+            if(m.Success){
+                string name=m.Groups[1].Value;
+                for(int i=0;i<args.Count-1;i++)if(args[i]=="--disable"&&args[i+1]==name){args.RemoveAt(i+1);args.RemoveAt(i);return true;}
+                return false;
+            }
+            m=Regex.Match(detail??"",@"unknown configuration field\s+`([^`]+)`");
+            if(m.Success){
+                string needle=m.Groups[1].Value+"=";
+                for(int i=0;i<args.Count-1;i++)if(args[i]=="-c"&&args[i+1].StartsWith(needle,StringComparison.Ordinal)){args.RemoveAt(i+1);args.RemoveAt(i);return true;}
+            }
+            return false;
+        }
         static Answer Cli(Agent a,string system,string prompt,int seconds,CancellationToken token){
             string exe=Locate(a.Provider);
             Util.Require(exe!=null,"找不到本机命令行程序。");
@@ -199,33 +229,50 @@ namespace PairDesk {
             var sw=System.Diagnostics.Stopwatch.StartNew();
             try{
                 bool codex=a.Provider=="Codex CLI";
-                var args=new List<string>();
+                token.ThrowIfCancellationRequested();
+                var input="You are the callee. "+system+"\n"+prompt;
+                Capture response=null;
                 if(codex){
-                    string[] common={"--disable","apps","--disable","plugins","--disable","hooks"};
-                    var info=ProcessTree.Run(exe,common.Concat(new[]{"mcp","list","--json"}).ToArray(),folder,"",Math.Min(seconds*1000,20000),token);
+                    var info=ProcessTree.Run(exe,new[]{"mcp","list","--json"},folder,"",Math.Min(seconds*1000,15000),token);
                     Util.Require(info.ExitCode==0&&!info.Truncated,"无法核对 Codex 的只读环境，未发起对话。");
                     object parsed;
                     try{parsed=Util.Json.DeserializeObject(info.Output);}catch{throw new UserError("本机 Codex 无法提供工具清单。");}
                     Util.Require(parsed is object[],"Codex 的工具清单格式不受支持。");
-                    args.AddRange(new[]{"exec","-C",folder,"-s","read-only","--skip-git-repo-check","--ephemeral","--no-subagents","--no-read-memories","--web-search","disabled","--disable","shell_tool","--disable","unified_exec","--disable","multi_agent_v2","--json","--color","never"});
-                    args.AddRange(common);
+                    var mcpNames=new List<string>();
                     foreach(var s in Util.ArrayOf(parsed)) {
                         string n=Util.Str(s,"name");Util.Require(Regex.IsMatch(n,@"^[A-Za-z0-9_-]+$"),"检测到不支持的工具名，已停止。");
-                        args.AddRange(new[]{"-c","mcp_servers."+n+".enabled=false"});
+                        mcpNames.Add(n);
+                    }
+                    HashSet<string> features=null;
+                    try{
+                        var fl=ProcessTree.Run(exe,new[]{"features","list"},folder,"",Math.Min(seconds*1000,10000),token);
+                        if(fl.ExitCode==0&&!fl.Truncated){var set=ParseCodexFeatures(fl.Output);if(set.Count>0)features=set;}
+                    }catch(TimeoutException){token.ThrowIfCancellationRequested();}
+                    catch(UserError){token.ThrowIfCancellationRequested();}
+                    var options=CodexExecOptions(folder,features,mcpNames,a.Model);
+                    for(int attempt=0;attempt<6;attempt++){
+                        token.ThrowIfCancellationRequested();
+                        int remaining=seconds*1000-(int)sw.ElapsedMilliseconds;
+                        if(remaining<1000)throw new TimeoutException("Codex 启动参数核对超时。");
+                        response=ProcessTree.Run(exe,options.ToArray(),folder,input,remaining,token);
+                        if(response.ExitCode==0&&!response.Truncated)break;
+                        // Codex rejects unknown features/config keys before dispatching a model request.
+                        if(!RemoveUnsupportedCodexOption(options,response.Output+"\n"+response.Error))break;
                     }
                 }else{
-                    args.AddRange(new[]{"-p","--tools","","--strict-mcp-config","--disallowedTools","mcp__*","--disable-slash-commands","--no-session-persistence","--settings","{\"disableAllHooks\":true}","--output-format","json"});
+                    var args=new List<string>{"-p","--tools","","--strict-mcp-config","--disallowedTools","mcp__*","--disable-slash-commands","--no-session-persistence","--settings","{\"disableAllHooks\":true}","--output-format","json"};
+                    if(!String.IsNullOrEmpty(a.Model))args.AddRange(new[]{"--model",a.Model});
+                    response=ProcessTree.Run(exe,args.ToArray(),folder,input,seconds*1000-(int)sw.ElapsedMilliseconds,token);
                 }
-                if(!String.IsNullOrEmpty(a.Model))args.AddRange(new[]{"--model",a.Model});
-                if(codex)args.Add("-");
-                token.ThrowIfCancellationRequested();
-                var response=ProcessTree.Run(exe,args.ToArray(),folder,"You are the callee. "+system+"\n"+prompt,seconds*1000-(int)sw.ElapsedMilliseconds,token);
                 string body=response.Output;
                 if(response.ExitCode!=0||response.Truncated) {
                     string note=body+"\n"+response.Error;
                     if(Regex.IsMatch(note,@"(?i)not logged in|sign in|please run /login|unauthorized|invalid api key|authenticat"))
                         throw new UserError(a.Provider+" 尚未登录。可在「助手设置」直接添加 API 助手，或先配置独立 CLI。");
-                    throw new UserError(a.Provider+" 未返回可用回复，请核对本机客户端、网络和模型设置。");
+                    string detail="";
+                    var em=Regex.Match(note,@"Error:[^\r\n]{1,160}");
+                    if(em.Success&&!Util.Sensitive(em.Value))detail=" 详情："+Util.Compact(em.Value,140);
+                    throw new UserError(a.Provider+" 未返回可用回复，请核对本机客户端、网络和模型设置。"+detail);
                 }
                 var result=new Answer{Model=String.IsNullOrWhiteSpace(a.Model)?"客户端默认":a.Model};
                 if(!codex){
