@@ -51,7 +51,7 @@ namespace PairDesk {
             var earlier=info.Earlier.Select(id=>Active.Messages.FirstOrDefault(m=>m.Request==request.Id&&m.Id==id)).ToList();
             Util.Require(earlier.All(m=>m!=null),"同轮消息已变化，请重新发送。");
             string prompt=Clients.ContextPayload(history,request.Text,files,request.Quote,
-                earlier.Select(m=>m.Name+"  "+m.Text).ToList(),plan,info.Level,context,SharedNotes());
+                earlier.Select(m=>m.Name+"  "+m.Text).ToList(),plan,info.Level,context,SharedNotes(),BoardContext());
             string system=Clients.SystemPrompt(agent,info.Mode,info.Level,info.Stage,files.Count);
             return await InvokeMember(agent,system,prompt,info.Level,info.Mode==Discussion.Mode?"discussion":info.Stage,Running.Token);
         }
@@ -76,7 +76,7 @@ namespace PairDesk {
                 var answer=await Recall(agent,info,request,history,files,plan,null);
                 var msg=new Message{Sender=agent.Id,Name=agent.Name,Color=agent.Color,Text=answer.Text,Model=answer.Model,Request=request.Id,Tokens=answer.Tokens};
                 if(review){
-                    msg.Kind="review";plan.AddReview(agent.Name,answer.Text);
+                    msg.Kind="review";plan.AddReview(agent.Name,answer.Text,agent.FinalApprover,agent.Id);
                     if(plan.Reviewed==plan.Need)plan.Status="pending";
                 }else if(lead){
                     plan=ParseProposal(files,answer.Text,agent.Name,request.Round.Count-1);

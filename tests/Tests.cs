@@ -115,6 +115,8 @@ namespace PairDesk {
             validate(await server);
         }
         static async Task Run(string[] args){
+            if(args.Contains("--live-dual")){await LiveDualRun(output,args);return;}
+            if(args.Contains("--demo-gif")){await DemoGifRun(output,args);return;}
             if(args.Contains("--check-release")){
                 ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
                 var latest=await Community.Latest();

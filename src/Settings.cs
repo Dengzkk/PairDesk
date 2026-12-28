@@ -21,7 +21,7 @@ namespace PairDesk {
             var top=Ui.G("*,a");top.Put(Ui.T("参与成员与发言顺序",13,Ui.Ink,true));
             top.Put(Ui.LabelBtn("\uE710","添加助手",()=>{dialog.Close();EditAgent(null);},"",Ui.Blue),1);
             dialog.Body.Children.Add(top);
-            dialog.Body.Children.Add(Ui.T("可选择 1–8 位助手。协作修改时第一位拟改，其他成员复核。@ 一位成员可临时指定拟改人。",12,Ui.Muted,false,true).Space(0,3,0,10));
+            dialog.Body.Children.Add(Ui.T("可选择 1–8 位助手。协作修改按「角色权限」分工：有改码权的拟改、有复核权的审查。终审确认人必须全部通过才能写入。",12,Ui.Muted,false,true).Space(0,3,0,10));
             var list=Ui.Col();dialog.Body.Children.Add(list);
             Action draw=null;
             draw=()=>{
@@ -71,7 +71,7 @@ namespace PairDesk {
                 var row=Ui.G("a,*,a");
                 row.Put(Ui.Avatar(a.Name,a.Color,39));
                 var caption=Ui.Row(Ui.T(a.Name,14,Ui.Ink,true),Ui.T(a.Enabled?"已启用":"未启用",11.5,a.Enabled?Ui.Green:Ui.Faint).Space(10));
-                var text=Ui.Col(caption,Ui.T(a.Provider+"  ·  "+(a.Model==""?"默认模型":a.Model),12,Ui.Muted).Space(0,3));
+                var text=Ui.Col(caption,Ui.T(a.Provider+"  ·  "+(a.Model==""?"默认模型":a.Model)+"  ·  "+a.PermSummary(),12,Ui.Muted).Space(0,3));
                 row.Put(text.Space(12,0,7),1);
                 row.Put(Ui.Glyph("\uE76C",14,Ui.Muted),2);
                 var btn=Ui.Btn(row,()=>{d.Close();EditAgent(a);},Ui.White,Ui.Ink,Ui.Line).Padded(14,13);
@@ -135,6 +135,12 @@ namespace PairDesk {
             var note=Ui.T("不勾选时只在内存中使用，关闭应用即失效。",11.5,Ui.Muted,false,true);
             keyBlock.Children.Add(note.Space(0,5));d.Body.Children.Add(keyBlock.Space(0,0,0,12));
             d.Field("角色指令",Ui.Placeholder(role,"希望这位助手关注什么？例如，只复核风险与边界条件。"));
+            var permP=new CheckBox{Content="可提案（参与讨论、给方案）",IsChecked=data.CanPropose,Name="PermPropose"};
+            var permM=new CheckBox{Content="可改码（协作修改、修复时担任拟改主笔）",IsChecked=data.CanModify,Name="PermModify"};
+            var permR=new CheckBox{Content="可复核（审查别人的修改提议）",IsChecked=data.CanReview,Name="PermReview"};
+            var permF=new CheckBox{Content="终审确认人（必须明确给出「结论：通过」才允许写入）",IsChecked=data.FinalApprover,Name="PermFinal"};
+            var permBox=Ui.Col(Ui.T("角色权限（至少勾选提案/改码/复核一项）",12,Ui.Muted,true).Space(0,0,0,6),permP,permM.Space(0,3),permR.Space(0,3),permF.Space(0,3));
+            d.Body.Children.Add(permBox.Space(0,0,0,10));
             var stream=new CheckBox{IsChecked=data.AllowStreaming,Content="这个助手允许流式回复（需要全局开关与 API 支持）"};
             d.Body.Children.Add(stream.Space(0,0,0,12));
             var inputRate=Ui.Field(PriceText(data.InputPrice));inputRate.Name="InputPrice";
@@ -160,12 +166,15 @@ namespace PairDesk {
                 url.IsReadOnly=current=="DeepSeek";
                 url.Background=Ui.B(url.IsReadOnly?Ui.Surface:Ui.White);
                 modelTitle.Text=cli?"模型 ID（可留空）":"模型 ID";
-                modelHint.Text=cli?"留空时沿用本机客户端的模型。":current=="DeepSeek"?"deepseek-flash 使用 DeepSeek Flash 系列。":"模型名必须与服务商控制台显示的一致。";
-                urlHint.Text=current=="DeepSeek"?"官方固定地址。兼容网关请选择「OpenAI 兼容」。":current=="Anthropic Messages"?"默认追加 /messages，使用 x-api-key。":current=="OpenAI Responses"?"默认追加 /responses，使用 Bearer 认证。":"默认追加 /chat/completions，使用 Bearer 认证。";
+                modelHint.Text=cli?"留空时沿用本机客户端的模型；也可填套餐支持的模型档位名。":current=="DeepSeek"?"deepseek-flash 使用 DeepSeek Flash 系列。":
+                    current=="火山方舟"?"填火山方舟模型 ID 或你的推理接入点 ID（ep- 开头）。":"模型 ID 以服务商控制台或 Coding 套餐页显示为准，可改。";
+                urlHint.Text=current=="DeepSeek"?"官方固定地址。兼容网关或 Coding 套餐请选择「OpenAI 兼容」或对应预设。":current=="Anthropic Messages"?"默认追加 /messages，使用 x-api-key。":
+                    current=="OpenAI Responses"?"默认追加 /responses，使用 Bearer 认证。":(current=="OpenAI 兼容"||current.StartsWith("OpenAI"))?"默认追加 /chat/completions，使用 Bearer 认证。":
+                    "已预填官方 OpenAI 兼容地址，可改填 Coding 套餐的专属地址，自动追加 /chat/completions。";
                 keyInfo.Text=keyOwner!=null&&keyOwner.HasKey&&!changedEndpoint&&current==keyOwner.Provider?(source==null?"API 密钥（留空沿用）":"API 密钥（留空使用 "+source.Name+" 的同地址连接）"):"API 密钥";
                 note.Text=changedEndpoint&&keyOwner!=null&&keyOwner.HasKey?"地址或接口已变更。原密钥不会转交给新地址，请重新填写。":"不勾选时只在内存中使用，关闭应用即失效。";
-                info.Text=cli?"由本机独立命令行处理。需要客户端自身已配置可用的服务，不会自动读取桌面版登录。":
-                    "保存不会发送请求。点「试发问候」将向此服务发一次简短消息，可能计费。只发送测试问候，不发送群聊或文件。";
+                info.Text=cli?"订阅套餐请走这条官方 CLI 路线：在你本机用 codex / claude 自己登录，这里直接调用，不读取或复制网页版 token。":
+                    "填你自己的 API Key 或 Coding 套餐专属 Key。请勿粘贴网页版登录 token。保存不发请求；点「试发问候」会发一条短消息，可能消耗额度。";
             };
             provider.SelectionChanged+=(s,e)=>update();
             url.TextChanged+=(s,e)=>{if(password.Password.Length>0)password.Clear();changedEndpoint=keyOwner!=null&&(!String.Equals(url.Text.Trim().TrimEnd('/'),keyOwner.Endpoint,StringComparison.Ordinal)||(provider.SelectedItem as string)!=keyOwner.Provider);update();};
@@ -175,6 +184,8 @@ namespace PairDesk {
                 a.InputPrice=ReadPrice(inputRate.Text);a.OutputPrice=ReadPrice(outputRate.Text);a.Currency=currency.SelectedIndex==1?"USD":"CNY";
                 a.AllowStreaming=stream.IsChecked==true;
                 a.Endpoint=a.Cli?"":url.Text.Trim().TrimEnd('/');a.Role=role.Text.Trim();a.Enabled=enabled.IsChecked==true;
+                a.CanPropose=permP.IsChecked==true;a.CanModify=permM.IsChecked==true;a.CanReview=permR.IsChecked==true;a.FinalApprover=permF.IsChecked==true;
+                Util.Require(a.CanPropose||a.CanModify||a.CanReview,"角色权限至少要勾选一项：提案、改码或复核。");
                 if(a.Name=="")a.Name=UniqueName(a.Provider=="DeepSeek"?"DeepSeek":"助手");
                 bool same=keyOwner!=null&&keyOwner.Provider==a.Provider&&keyOwner.Endpoint==a.Endpoint;
                 string secret=password.Password;
@@ -270,13 +281,29 @@ namespace PairDesk {
             var export=Ui.LabelBtn("\uE74E","导出当前群聊",ExportRoom,Ui.Surface,Ui.Blue,Ui.Line);
             export.IsEnabled=LoadedProject&&!C.Busy;
             d.Body.Children.Add(Ui.Row(import,export.Space(9)).Space(0,3,0,10));
-            d.Body.Children.Add(Ui.T("只读导入本项目 collab 中的记录，不自动发送给新助手。历史与差异在程序目录的 LocalData 中以明文保留，记住的密钥用当前 Windows 账户加密。",12,Ui.Muted,false,true));
+            var testCmd=Ui.Field(LoadedProject?C.State.TestCommand:"");testCmd.Name="TestCommand";
+            testCmd.IsEnabled=LoadedProject&&!C.Project.Personal;
+            d.Field("项目测试命令（当前工作区专用，选填）",testCmd,"例如 dotnet test、py -m unittest 或 .\\build.ps1。写入确认后可在工作区目录运行；命令和报错会回传给主笔，请勿写密钥。");
+            var autoTest=new CheckBox{Content="确认写入后自动运行上面的测试命令",IsChecked=LoadedProject&&C.State.AutoTest,Name="AutoTest",IsEnabled=testCmd.IsEnabled};
+            var autoRepair=new CheckBox{Content="测试失败时让主笔自动拟修一轮并交大家复核（仍需你确认后才写入）",IsChecked=LoadedProject&&C.State.AutoRepair,Name="AutoRepair",IsEnabled=testCmd.IsEnabled};
+            d.Body.Children.Add(autoTest.Space(0,0,0,7));d.Body.Children.Add(autoRepair.Space(0,0,0,12));
+            int[] tokenBudgets=new[]{50000,100000,200000,500000,0};
+            int tbIdx=Array.IndexOf(tokenBudgets,LoadedProject?C.State.RunTokenBudget:200000);if(tbIdx<0)tbIdx=2;
+            var tokenBox=Ui.Options(new[]{"5 万 tokens（最严格）","10 万 tokens","20 万 tokens（默认）","50 万 tokens","不限（自行承担费用风险）"},tbIdx);tokenBox.Name="TokenBudgetBox";
+            d.Field("单轮运行 token 预算（防多助手互聊失控）",tokenBox,"单轮运行累计消耗超过该额度时自动停止继续调用模型；讨论还有轮次与调用次数上限。");
+            d.Body.Children.Add(Ui.T("只读导入本项目 collab 中的记录，不自动发送给新助手。历史与测试记录明文保存在本机数据目录（默认 %LOCALAPPDATA%\\PairDesk，目录内有配对钥匙加密的密钥，请勿分享）。订阅套餐请优先用 CLI 助手或填官方 Coding 套餐专属地址。",12,Ui.Muted,false,true));
             d.AddAction("取消",d.Close);
             d.AddAction("保存设置",()=>{
                 int value;if(!Int32.TryParse(seconds.Text,out value)||value<15||value>900){d.Fail("超时范围为 15 到 900 秒。");return;}
+                try{Controller.ValidateTestCommand(testCmd.Text.Trim());}catch(Exception ex){d.Fail(Util.Message(ex));return;}
                 C.Settings.Size=13+choices.SelectedIndex;C.Settings.EnterSend=keys.SelectedIndex==0;C.Settings.Timeout=value;
                   C.Settings.Streaming=live.IsChecked==true;C.Settings.TaskLimit=taskLimit.SelectedIndex+1;
                   C.Settings.CheckUpdates=auto.IsChecked==true;C.Settings.ShowUsage=usage.IsChecked==true;
+                  if(LoadedProject&&!C.Project.Personal){
+                      C.State.TestCommand=testCmd.Text.Trim();C.State.AutoTest=autoTest.IsChecked==true;
+                      C.State.AutoRepair=autoRepair.IsChecked==true&&C.State.AutoTest;
+                      C.State.RunTokenBudget=tokenBudgets[Math.Max(0,Math.Min(4,tokenBox.SelectedIndex))];C.Save();
+                  }
                   ShowRight=C.Settings.ShowPanel=panel.IsChecked==true;ArrangePanels();
                 C.SaveSettings();d.Close();if(LoadedProject)RefreshAll(false);
             },true);

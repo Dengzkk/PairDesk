@@ -66,6 +66,16 @@ namespace PairDesk {
         FrameworkElement MessageElement(Message m) {
             if(m.Discussion!=null)return DiscussionCard(m);
             bool mine=m.Sender=="user";
+            if(m.Kind=="test"){
+                bool ok=m.Test!=null&&m.Test.Status=="passed";
+                var info=Ui.G("a,*,a");info.Put(Ui.Glyph(ok?"\uE73E":"\uEA39",14,ok?Ui.Green:Ui.Red));
+                info.Put(Ui.T(m.Text,12.5,ok?Ui.Muted:Ui.Red,false,true).Space(7,0,5),1);
+                if(m.Test!=null&&!ok){
+                    var fix=Ui.Btn("让主笔修复报错",()=>RunAction(()=>C.RepairTestFailure(m)),Ui.White,Ui.Blue,"","主笔根据报错拟修，其他成员复核；不会自动写入，可能计费").Padded(8,4);
+                    fix.IsEnabled=!C.Busy;info.Put(fix,2);
+                }
+                var box=Ui.Box(info,ok?"":"#FFF1F0",9,Ui.M(10,7,10,7));box.Uid=m.Id;box.HorizontalAlignment=HorizontalAlignment.Center;return box.Space(0,3,0,18);
+            }
             if(m.Kind=="notice"||m.Kind=="error"){
                 bool err=m.Kind=="error";
                 var info=Ui.G("a,*,a");info.Put(Ui.Glyph(err?"\uEA39":"\uE73E",14,err?Ui.Red:Ui.Green));info.Put(Ui.T(m.Text,12.5,err?Ui.Red:Ui.Muted,false,true).Space(7,0,5),1);
@@ -122,7 +132,20 @@ namespace PairDesk {
                 button.Put(Stats(plan.Totals()),2);button.Put(Ui.Glyph("\uE76C",12,Ui.Muted).Space(12),3);
                 var view=Ui.Btn(button,()=>Review(m),Ui.Surface,Ui.Muted,Ui.Line).Padded(12,11);view.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                 inside.Children.Add(view.Space(0,11));
-                inside.Children.Add(Ui.T(PlanStatus(plan),11.5,plan.Status=="applied"?Ui.Green:Ui.Muted,false,true).Space(0,6));
+                inside.Children.Add(Ui.T(PlanStatus(plan),11.5,plan.Status=="applied"?Ui.Green:((plan.Status=="pending"||plan.Status=="incomplete")&&(plan.Rejected>0||!plan.FinalReady))?Ui.Red:Ui.Muted,false,true).Space(0,6));
+                if((plan.Status=="pending"||plan.Status=="incomplete")&&plan.Reviewed>=plan.Need&&(plan.Rejected>0||!plan.FinalReady)){
+                    var reviseBtn=Ui.Btn("让主笔按复核意见修订（填入草稿）",()=>{
+                        C.Active.Mode=2;
+                        Input.Text="请根据复核意见修订上一版改动提议（"+plan.Label()+"）。\n复核意见原文：\n"+Util.Clip(plan.Review,3400)+"\n\n请针对上述意见修正后重新给出完整修改提议。";
+                        DrawComposer();Input.Focus();Input.CaretIndex=Input.Text.Length;
+                        Notify("修订要求已填入下方草稿，确认接收范围后再发送（不会自动调用模型）。");
+                    },"",Ui.Blue,"","不会自动发送，只把复核意见整理成下一轮指令放进输入框").Padded(4,2);
+                    reviseBtn.HorizontalAlignment=HorizontalAlignment.Left;inside.Children.Add(reviseBtn.Space(0,2,0,2));
+                }
+                if(plan.Status=="applied"&&!C.Project.Personal&&!String.IsNullOrWhiteSpace(C.State.TestCommand)){
+                    var runTest=Ui.Btn("运行测试",()=>RunAction(async()=>{await C.VerifyWrite(m,C.State.AutoRepair);}),"",Ui.Blue,"","在工程目录执行："+C.State.TestCommand).Padded(0,2);
+                    runTest.IsEnabled=!C.Busy;runTest.HorizontalAlignment=HorizontalAlignment.Left;inside.Children.Add(runTest.Space(0,4));
+                }
             }else if(m.Kind=="review"){
                 var src=C.Active.Messages.FirstOrDefault(a=>a.Proposal!=null&&a.Request==m.Request);
                 if(src!=null){
@@ -135,6 +158,11 @@ namespace PairDesk {
             wrap.HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left;
             var context=new ContextMenu();
             var itemCopy=new MenuItem{Header="复制消息"};itemCopy.Click+=(s,e)=>Ui.ToClipboard(m.Text);context.Items.Add(itemCopy);
+            var itemBoard=new MenuItem{Header="放到共享黑板"};
+            itemBoard.Click+=(s,e)=>{try{string body=m.Text;if(m.Proposal!=null)body="修改提议："+m.Proposal.Summary+"\n涉及文件："+String.Join("、",m.Proposal.Parts().Select(x=>x.File))+"\n\n"+m.Text;
+                string title=Util.Clip(m.Proposal!=null?m.Proposal.Summary:m.Text.Replace("\r"," ").Replace("\n"," "),36).Trim();if(title.Length==0)title="来自群聊的记录";
+                BoardEditor(null,m.Kind=="discussion"?"决策":"产物",title,body);}catch(Exception ex){Ui.Warn(Util.Message(ex));}};
+            context.Items.Add(itemBoard);
             var itemReply=new MenuItem{Header="引用消息"};itemReply.Click+=(s,e)=>Quote(m);context.Items.Add(itemReply);wrap.ContextMenu=context;
             stack.Children.Add(wrap);
             if(mine&&m.Round!=null){
@@ -164,6 +192,7 @@ namespace PairDesk {
             if(p.Status=="discarded")return "已放弃，原文件未改动";
             if(p.Status=="incomplete")return "复核未完成，不能写入";
             if(p.Need!=p.Reviewed)return "正在复核  "+p.Reviewed+" / "+p.Need;
+            if(p.FinalNeed>0&&!p.FinalReady)return "终审未全部通过（通过 "+p.FinalPass+" / "+p.FinalNeed+"）· 暂不能写入";
             if(p.Rejected>0)return "有 "+p.Rejected+" 位复核者明确反对 · 点开后慎重决定";
             if(p.Approved+p.Rejected<p.Reviewed)return "已收到 "+p.Reviewed+" 份意见（含未标明结论），等你决定";
             return "复核通过 "+p.Approved+" / "+p.Need+" · 等你最终确认";

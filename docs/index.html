@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="PairDesk — Windows 多 AI 协作群聊：共享黑板、角色权限、版本差异与回滚、防互聊预算上限，带交叉复核写入代码。">
+<title>PairDesk · Windows 多 AI 协作群聊</title>
+<style>
+:root{--bg:#0E1116;--card:#151B24;--line:#243042;--ink:#EEF3FA;--muted:#9FB0C8;--blue:#5B8CFF;--gold:#FEA623;--green:#35C48D}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+nav{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(14,17,22,.92);backdrop-filter:blur(8px);z-index:10}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
+.brand{font-weight:700;font-size:19px;letter-spacing:.4px}.brand span{color:var(--gold);margin-right:8px}
+.hero{padding:64px 0 32px;text-align:center}
+.tag{display:inline-block;padding:4px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:13px;margin-bottom:18px}
+h1{font-size:42px;line-height:1.25;margin:0 0 16px}h1 em{font-style:normal;color:var(--gold)}
+.sub{font-size:18px;color:var(--muted);max-width:760px;margin:0 auto 28px}
+.btns{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-bottom:12px}
+.btn{display:inline-block;padding:12px 26px;border-radius:10px;font-weight:700;font-size:15px}
+.btn-main{background:var(--gold);color:#17130A}.btn-ghost{border:1px solid var(--line);color:var(--ink);background:var(--card)}
+.note{font-size:13px;color:var(--muted)}
+section{padding:36px 0}
+h2{font-size:26px;margin:0 0 8px}.lead{color:var(--muted);margin:0 0 24px}
+.gifbox{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--card);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.gifbox img{display:block;width:100%;height:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card h3{margin:0 0 8px;font-size:17px;color:var(--gold)}.card p{margin:0;color:var(--muted);font-size:14.5px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+pre{background:#0A0D12;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:13px;color:#D6E2FF}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--gold)}
+footer{border-top:1px solid var(--line);padding:28px 0 46px;color:var(--muted);font-size:13px}
+@media(max-width:640px){h1{font-size:30px}.hero{padding-top:40px}}
+</style>
+</head>
+<body>
+<nav><div class="wrap"><div class="brand"><span>◈</span>PairDesk</div><div><a href="https://github.com/Dengzkk/PairDesk">GitHub</a>　<a href="https://github.com/Dengzkk/PairDesk/releases">版本发布</a>　<a href="https://github.com/Dengzkk/PairDesk/blob/main/DISCLAIMER.md">免责声明</a></div></div></nav>
+<header class="hero"><div class="wrap">
+  <div class="tag">v0.5.1 · Windows 桌面客户端 · MIT 开源 · 自带密钥 / 订阅（BYOK）</div>
+  <h1>让几位 AI 进同一个群，<br><em>一个提修改，其他挑毛病，你拍板</em></h1>
+  <p class="sub">共享黑板统一事实、角色权限分好工、每次改动有版本和 Diff 可回滚，再用轮次与 token 预算把互聊锁在安全范围里。</p>
+  <div class="btns">
+    <a class="btn btn-main" href="https://github.com/Dengzkk/PairDesk/releases/latest/download/PairDesk-Windows.zip">下载 Windows 便携版</a>
+    <a class="btn btn-ghost" href="https://github.com/Dengzkk/PairDesk">查看源码与构建脚本</a>
+  </div>
+  <p class="note">需要 Windows 与 .NET Framework 4.8 ｜ 软件不附带模型密钥或额度，请接你自己的 API Key 或本机订阅</p>
+</div></header>
+
+<section><div class="wrap">
+  <h2>30 秒看懂 v0.5.1</h2>
+  <p class="lead">下面动图直接由真实桌面界面和真实双模型运行记录生成：拟改模型写代码 → 强模型复核 → 黑板留版本 → 测试把关。</p>
+  <div class="gifbox"><img src="demo.gif" alt="PairDesk v0.5.1 真实界面 30 秒演示：权限、黑板版本回滚、复核 Diff、测试回喂与 token 预算"></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>六项硬能力，专门为「多模型一起干活」设计</h2>
+  <p class="lead">不是把聊天窗口拼在一起，而是给 AI 团队加上工程协作规则。</p>
+  <div class="grid">
+    <div class="card"><h3>1 · 共享黑板（结构化产物）</h3><p>目标、接口契约、已拍板决策和关键产物单独成条，不再淹没在聊天记录里。每条可单独开关是否共享给模型，保存与发送前都做敏感信息检查。</p></div>
+    <div class="card"><h3>2 · 角色权限与终审门槛</h3><p>每个助手可独立勾选：提案、改码、复核、终审确认人。没改码权的成员不会被推去拟改；指定了终审确认人时，必须全部明确回复「结论：通过」才允许写入。</p></div>
+    <div class="card"><h3>3 · 每次更新有 Diff、版本、可回滚</h3><p>黑板每次修改生成新版本与逐行差异，回滚会生成新版本而不删历史；代码改动同样带递增版本号，支持写入后核对撤销。</p></div>
+    <div class="card"><h3>4 · 预算与轮次上限防死循环</h3><p>讨论限制轮数与调用次数；全模式通用「单轮运行 token 预算」在达到额度后立即停止后续模型调用，避免多个助手互聊失控。</p></div>
+    <div class="card"><h3>5 · 拟改流式 + 写完自动测试回喂</h3><p>代码提议实时显示生成进度和预览字数；你确认写入后自动运行项目测试，失败时把退出码和报错回喂给原主笔自动拟修一轮——修复仍需复核与确认，绝不偷写。</p></div>
+    <div class="card"><h3>6 · 隐私先行的 BYOK 与国产模型</h3><p>密钥由你自己填、用当前 Windows 账户加密；支持 DeepSeek、通义千问、智谱 GLM、Kimi、火山方舟（地址可改填 Coding 套餐专属 URL），也支持本机登录的 Codex CLI / Claude Code。</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>接入你自己的订阅套餐或 Key</h2>
+  <div class="two">
+    <div class="card">
+      <h3>订阅套餐用户（不额外买 API）</h3>
+      <table>
+        <tr><th>你的套餐</th><th>在 PairDesk 里的接法</th></tr>
+        <tr><td>ChatGPT Plus/Pro（Codex）</td><td>本机安装并运行 <code>codex login</code> 后，助手选「Codex CLI」</td></tr>
+        <tr><td>Claude Pro/Max</td><td>本机安装 Claude Code 并登录后选「Claude Code」（能否走套餐额度以官方规则为准）</td></tr>
+        <tr><td>GLM / Kimi Coding Plan</td><td>在对应服务商控制台拿 Coding 专属地址和 Key，选「智谱 GLM / Kimi / OpenAI 兼容」填专属 Base URL</td></tr>
+      </table>
+      <p style="margin-top:12px">包月套餐通常有 5 小时 / 每周窗口额度；不要把网页版登录 token 抠出来填 API。</p>
+    </div>
+    <div class="card">
+      <h3>下载后 30 秒核验安装包完整性</h3>
+      <p>Release 页面公布 <code>PairDesk-Windows.zip</code> 的 SHA-256。在 PowerShell 中解压前先执行：</p>
+      <pre>Get-FileHash .\PairDesk-Windows.zip -Algorithm SHA256</pre>
+      <p>把输出的 Hash 与发布页文本比对，一致再解压运行。首次解压后数据默认放在 <code>%LOCALAPPDATA%\PairDesk</code>，不会污染你的项目目录；如需纯便携模式，在 exe 同目录建一个空文件 <code>PairDesk.portable</code>。</p>
+    </div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <p><strong>开源与公开策略</strong>：本仓库保持 Public，MIT 许可证。原因是软件内的免密版本检查与普通用户的一键下载直链依赖公开 Release；安装包与源码同步发布，历史版本可在 Releases 下载。欢迎 Star、提 Issue 或 PR。</p>
+  <p><strong>安全与免责</strong>：AI 生成的代码与复核意见仅供参考，写入决策与后续责任由你本人承担。完整边界请参阅 <a href="https://github.com/Dengzkk/PairDesk/blob/main/DISCLAIMER.md">DISCLAIMER.md</a>。官网通过 GitHub Pages 强制 HTTPS 提供访问；如需绑定自有域名，可在仓库 Settings → Pages 中配置你自己的域名。</p>
+  <p>© Dengzkk &amp; PairDesk contributors · <a href="https://github.com/Dengzkk/PairDesk/blob/main/LICENSE">MIT License</a></p>
+</div></footer>
+</body>
+</html>

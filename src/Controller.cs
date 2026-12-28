@@ -15,7 +15,7 @@ namespace PairDesk {
         public WorkspaceState State;
         public Room Active {get{return State.Rooms.First(x=>x.Id==State.Current);}}
         public CancellationTokenSource Running;
-        public string ActiveAgent="",Progress="";
+        public string ActiveAgent="",Progress="",ProgressNote="";
         public List<RoundMember> CurrentRound;
         public DateTime StartTime;
         public bool Busy {get{return Running!=null;}}
@@ -26,6 +26,7 @@ namespace PairDesk {
         public Func<Agent,string,string,int,int,CancellationToken,Task<Answer>> Send=Clients.Send;
         public Controller(string data) {
             Store=new Storage(data);
+            Workspace.RegisterDataDirectory(Store.Folder);
             Settings=Store.Load<AppSettings>("settings.json")??AppSettings.Defaults();
             Settings.Size=Math.Max(13,Math.Min(19,Settings.Size));Settings.Timeout=Math.Max(15,Math.Min(900,Settings.Timeout));
             Settings.TaskLimit=Math.Max(1,Math.Min(12,Settings.TaskLimit));
@@ -90,6 +91,9 @@ namespace PairDesk {
                         try{ImportHistory(false);}catch{Active.Log("旧群聊没有自动导入","可从设置里手动重试。","error");}
                     }
                 }
+                saved.TestTimeout=Math.Max(10,Math.Min(900,saved.TestTimeout));
+                if(saved.RunTokenBudget<0||saved.RunTokenBudget>2000000)saved.RunTokenBudget=200000;
+                if(saved.Board==null)saved.Board=new List<BoardItem>();
                 foreach(var r in State.Rooms)foreach(var m in r.Messages.Where(m=>m.Proposal!=null)){
                     if(m.Proposal.Status=="pending"&&m.Proposal.Reviewed<m.Proposal.Need)m.Proposal.Status="incomplete";
                 }
@@ -159,6 +163,7 @@ namespace PairDesk {
             }finally{Scanning=false;}
         }
         void RecordChange(Change c) {
+            c.Version=++State.VersionSeq;
             State.Changes.Insert(0,c);
             while(State.Changes.Count>40)State.Changes.RemoveAt(State.Changes.Count-1);
         }
@@ -174,6 +179,7 @@ namespace PairDesk {
             Util.Require(Active.Messages.Contains(m)&&m.Proposal!=null,"提议并不属于当前群。");
             var p=m.Proposal;Util.Require(p.Status=="pending"||(!apply&&p.Status=="incomplete"),"这份提议已经处理。");
             if(apply) {
+                Util.Require(p.FinalReady,"还有最终确认人未明确给出「结论：通过」（或终审已反对），不能写入。");
                 foreach(var c in Project.Batch(p,false,confirmed)){RecordChange(c);Active.Log("用户确认写入",c.Path+"  +"+c.Diff.Added+" −"+c.Diff.Removed,"success");}
             }else{
                 foreach(var part in p.Parts())part.Status="discarded";Active.Log("已放弃提议",p.Label());
@@ -215,8 +221,25 @@ namespace PairDesk {
             string question=(value??"").Trim();Util.CheckShare(question);
             Util.Require(question.Length<=8000&&Regex.Replace(question,@"@[\p{L}\p{N}_-]+","").Trim().Length>0,"请输入问题或具体工作要求，最多 8,000 字。");
             var agents=Recipients(question);
-            Util.Require(agents.Count>0&&agents.Count<=8,"请在群设置中选择 1 到 8 位可用助手。");
             int mode=room.Mode,level=room.Level;
+            string permNote="";
+            if(mode==2){
+                var proposer=agents.FirstOrDefault(a=>a.CanModify);
+                Util.Require(proposer!=null,"选中的成员都没有「改代码」权限，请指定一位有改代码权限的助手拟改。");
+                var reviewers=agents.Where(a=>a.Id!=proposer.Id&&a.CanReview).ToList();
+                Util.Require(reviewers.Count>=1,"协作修改需要至少一位有「复核」权限的其他成员。");
+                var ordered=new List<Agent>{proposer};ordered.AddRange(reviewers);
+                var skipped=agents.Where(x=>ordered.All(y=>y.Id!=x.Id)).Select(x=>x.Name).ToList();
+                if(skipped.Count>0)permNote="已按权限跳过无复核权的成员："+String.Join("、",skipped);
+                if(ordered[0].Id!=agents[0].Id)permNote+=(permNote.Length>0?"；":"")+"按权限改由 "+proposer.Name+" 拟改";
+                agents=ordered;
+            }else if(mode==Discussion.Mode){
+                var lead=agents.FirstOrDefault(a=>a.CanPropose);
+                var revs=lead==null?new List<Agent>():agents.Where(a=>a.CanReview&&a.Id!=lead.Id).ToList();
+                Util.Require(lead!=null&&revs.Count>=1,"自主讨论需要一位有「提案」权的成员和至少一位有「复核」权的成员。");
+                var ordered=new List<Agent>{lead};ordered.AddRange(revs);agents=ordered;
+            }
+            Util.Require(agents.Count>0&&agents.Count<=8,"请在群设置中选择 1 到 8 位可用助手。");
             if(mode==Discussion.Mode)Discussion.Validate(room,agents);
             Util.Require(mode!=2||agents.Count>=2,"协作修改需要至少两位助手，一位提议，其他成员复核。");
             Util.Require(mode!=2||Files.Count>=1&&Files.Count<=4,"协作修改需要附上 1–4 个可修改的文件。");
@@ -244,6 +267,7 @@ namespace PairDesk {
             CurrentRound=request.Round=agents.Select(a=>new RoundMember{AgentId=a.Id,Name=a.Name}).ToList();
             room.Messages.Add(request);room.Draft="";room.QuoteId="";Files.Clear();
             room.Log("已接收指令",request.Mode+" · "+String.Join(" → ",agents.Select(a=>a.Name))+" · "+attachments.Count+" 个附件");
+            if(permNote.Length>0)room.Log("权限路由",permNote);
             try {
                 Save(); Updated();
                 for(int idx=0;idx<agents.Count;idx++){
@@ -258,16 +282,17 @@ namespace PairDesk {
                     room.Log(caption+" · "+a.Name,a.Provider+" · "+(a.Model==""?"默认模型":a.Model));
                     ProgressChanged();
                     try{
-                        string payload=Clients.ContextPayload(history,question,attachments,quote,calls,plan,level,null,SharedNotes());
+                        string payload=Clients.ContextPayload(history,question,attachments,quote,calls,plan,level,null,SharedNotes(),BoardContext());
                         var answer=await InvokeMember(a,Clients.SystemPrompt(a,mode,level,stage,attachments.Count),payload,level,stage,cts.Token);
                         cts.Token.ThrowIfCancellationRequested();
                         var msg=new Message{Sender=a.Id,Name=a.Name,Color=a.Color,Text=answer.Text,Model=answer.Model,Request=request.Id,Tokens=answer.Tokens};
                         if(stage=="propose"){
                             plan=ParseProposal(attachments,answer.Text,a.Name,agents.Count-1);
+                            plan.FinalNeed=agents.Skip(1).Count(x=>x.FinalApprover);
                             msg.Text=plan.Summary;
                             if(plan.Edits.Count>0){msg.Kind="proposal";msg.Proposal=plan;msg.File=plan.File;}
                         }else if(stage=="review"){
-                            msg.Kind="review";plan.AddReview(a.Name,answer.Text);
+                            msg.Kind="review";plan.AddReview(a.Name,answer.Text,a.FinalApprover,a.Id);
                             if(plan.Reviewed==plan.Need)plan.Status="pending";
                         }
                         room.Messages.Add(msg);
@@ -295,7 +320,7 @@ namespace PairDesk {
                 if(plan!=null&&plan.Diff!=null&&plan.Reviewed!=plan.Need)plan.Status="incomplete";
                 foreach(var member in request.Round.Where(x=>x.ReplyId==null))
                     member.Status=member.Status=="排队中"?"已跳过":"已停止";
-                CurrentRound=null;Progress="";ActiveAgent="";Running=null;cts.Dispose();Save();Updated();
+                CurrentRound=null;Progress=ProgressNote="";ActiveAgent="";Running=null;cts.Dispose();Save();Updated();
             }
         }
     }

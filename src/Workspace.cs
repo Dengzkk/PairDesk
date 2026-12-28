@@ -138,13 +138,30 @@ namespace PairDesk {
         }
         [DllImport("kernel32.dll",SetLastError=true)]
         static extern bool GetFileInformationByHandle(SafeFileHandle handle,out FileInfoNative info);
+        static readonly object dataLock=new object();
+        static readonly HashSet<string> ExtraDataDirs=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public static void RegisterDataDirectory(string dir){
+            lock(dataLock)ExtraDataDirs.Add(Path.GetFullPath(dir).TrimEnd('\\'));
+        }
+        static List<string> AllDataDirs(string own){
+            var list=new List<string>{Path.Combine(own,"LocalData").TrimEnd('\\'),DataHome.DefaultDir().TrimEnd('\\')};
+            lock(dataLock)foreach(var d in ExtraDataDirs)if(!list.Any(x=>x.Equals(d,StringComparison.OrdinalIgnoreCase)))list.Add(d);
+            return list;
+        }
+        static bool IsPersonalChat(string root,string own){
+            if(!Path.GetFileName(root).Equals("ChatOnly",StringComparison.OrdinalIgnoreCase))return false;
+            string parent=Path.GetDirectoryName(root).TrimEnd('\\');
+            return AllDataDirs(own).Any(d=>parent.Equals(d,StringComparison.OrdinalIgnoreCase));
+        }
         public Workspace(string directory){
             Root=Path.GetFullPath(directory).TrimEnd('\\');
             Util.Require(Directory.Exists(Root)&&Root.Length>3&&!Root.StartsWith(@"\\")&&!Util.Linked(Root),"请选择一个本机的普通项目文件夹，不能使用磁盘根目录或目录链接。");
             Unity=Directory.Exists(Path.Combine(Root,"Assets")) && Directory.Exists(Path.Combine(Root,"ProjectSettings"));
             string own=AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-            Personal=String.Equals(Root,Path.Combine(own,"LocalData","ChatOnly"),StringComparison.OrdinalIgnoreCase);
-            Util.Require(Personal||(!Root.Equals(own,StringComparison.OrdinalIgnoreCase)&&!Root.StartsWith(own+"\\",StringComparison.OrdinalIgnoreCase)),"不能把应用程序或其私有数据目录选作工作区。");
+            Personal=IsPersonalChat(Root,own);
+            bool inOwn=Root.Equals(own,StringComparison.OrdinalIgnoreCase)||Root.StartsWith(own+"\\",StringComparison.OrdinalIgnoreCase);
+            bool inData=AllDataDirs(own).Any(d=>Root.Equals(d,StringComparison.OrdinalIgnoreCase)||Root.StartsWith(d+"\\",StringComparison.OrdinalIgnoreCase));
+            Util.Require(Personal||(!inOwn&&!inData),"不能把应用程序或其私有数据目录选作工作区。");
         }
         public string Resolve(string rel) {
             Util.Require(!String.IsNullOrWhiteSpace(rel)&&!Path.IsPathRooted(rel)&&rel.IndexOfAny(new[]{':','\\','*','?','\0'})<0,"请选择工作区内的相对路径。");

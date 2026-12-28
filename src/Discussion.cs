@@ -242,7 +242,7 @@ namespace PairDesk {
                         var stage=i>0?"check":previous==null?"draft":"revise";
                         turn.Status=i>0?"复核中":previous==null?"拟案中":"修订中";
                         var context=DiscussionContext(session,stage);
-                        string prompt=Clients.ContextPayload(history,request.Text,files,request.Quote,new List<string>(),null,level,context,SharedNotes());
+                        string prompt=Clients.ContextPayload(history,request.Text,files,request.Quote,new List<string>(),null,level,context,SharedNotes(),BoardContext());
                         string system=Clients.SystemPrompt(agent,Discussion.Mode,level,stage);
                         StartTime=DateTime.UtcNow;ActiveAgent=agent.Id;session.Calls++;
                         Progress="第 "+session.Rounds.Count+" 轮   ·   "+agent.Name+" "+turn.Status+"   ·   调用 "+session.Calls+" / "+session.CallLimit;
@@ -275,7 +275,7 @@ namespace PairDesk {
                 session.Finish(session.Outcome=="running"?"interrupted":session.Outcome);
                 report.Text=session.Summary();
                 room.Log(session.Heading(),session.Rounds.Count+" 轮 · "+session.Calls+" 次调用",session.Outcome=="agreed"?"success":"info");
-                CurrentRound=null;Progress="";ActiveAgent="";Running=null;cts.Dispose();Save();Updated();
+                CurrentRound=null;Progress=ProgressNote="";ActiveAgent="";Running=null;cts.Dispose();Save();Updated();
             }
         }
     }

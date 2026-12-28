@@ -149,7 +149,7 @@ namespace PairDesk {
             LiveBox=Ui.Box(liveScroll,Ui.White,12,Ui.M(13,10,13,10),Ui.Line);
             LiveBox.Visibility=Visibility.Collapsed;foot.Children.Add(LiveBox.Space(0,0,0,5));
             Activity=Ui.T("",12,Ui.Blue,true,true);
-            Activity.MaxWidth=380;
+            Activity.MaxWidth=520;
             BusyBox=Ui.Box(Ui.Row(Ui.Dot("#4A75EE",7),Activity.Space(8)),Ui.Light,9,Ui.M(12,8,12,8)).Space(0,2,0,8);
             BusyBox.Visibility=Visibility.Collapsed;foot.Children.Add(BusyBox);
             Composer=Ui.G("*","a,a,a");var border=Ui.Box(Composer,Ui.White,15,Ui.M(11,7,11,10),"#D7DFED");foot.Children.Add(border);
@@ -375,7 +375,8 @@ namespace PairDesk {
         void DrawProgress(){
             if(!LoadedProject)return;
             BusyBox.Visibility=C.Busy?Visibility.Visible:Visibility.Collapsed;
-            Activity.Text=C.Busy?(C.Running.IsCancellationRequested?"正在停止…":(String.IsNullOrEmpty(C.Progress)?"正在准备本轮…":C.Progress+"   ·   "+Math.Max(0,(int)(DateTime.UtcNow-C.StartTime).TotalSeconds)+" 秒")):"";
+            string note=String.IsNullOrEmpty(C.ProgressNote)?"":(" · "+C.ProgressNote);
+            Activity.Text=C.Busy?(C.Running.IsCancellationRequested?"正在停止…":(String.IsNullOrEmpty(C.Progress)?"正在准备本轮…":C.Progress+note+" · "+Math.Max(0,(int)(DateTime.UtcNow-C.StartTime).TotalSeconds)+" 秒")):"";
             SendState();
         }
         void SendState(){

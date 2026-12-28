@@ -39,17 +39,25 @@ namespace PairDesk {
         public string Preview="";
         public Action PreviewChanged=delegate{};
         int streamGeneration;
+        CancellationTokenSource budgetRun;
+        long runTokensSpent;
         internal async Task<Answer> InvokeMember(Agent a,string system,string prompt,int level,string stage,CancellationToken ct){
             ct.ThrowIfCancellationRequested();
             Util.CheckShare(system);Util.CheckShare(prompt);
+            if(!Object.ReferenceEquals(budgetRun,Running)){budgetRun=Running;runTokensSpent=0;}
+            long tokenCap=State!=null?State.RunTokenBudget:0;
+            if(tokenCap>0&&runTokensSpent>=tokenCap)
+                throw new UserError("本轮已累计消耗约 "+runTokensSpent.ToString("N0")+" tokens，达到单次运行预算上限 "+tokenCap.ToString("N0")+"，已停止继续调用以防互聊失控。可在设置里提高单轮 token 预算后再试。");
             var entry=new UsageEntry{AgentId=a.Id,RoomId=Active.Id,Name=a.Name,Model=a.Model,Stage=stage,Currency=a.Currency};
             State.Usage.Add(entry);
             if(State.Usage.Count>10000)State.Usage.RemoveRange(0,State.Usage.Count-10000);
             int generation=++streamGeneration;
             try{
-                bool stream=Settings.Streaming&&a.AllowStreaming&&!a.Cli&&stage!="discussion"&&stage!="propose"&&stage!="plan"&&Send==Clients.Send;
+                bool stream=Settings.Streaming&&a.AllowStreaming&&!a.Cli&&stage!="discussion"&&stage!="plan"&&Send==Clients.Send;
+                ProgressNote=stream?"":a.Cli?"CLI 子进程运行中（完成后汇总）":"等待完整回复（未开启流式）";
                 var ui=SynchronizationContext.Current;
                 Action<string> live=partial=>{
+                    ProgressNote="已接收 "+partial.Length.ToString("N0")+" 字";
                     Action show=()=>{
                         if(streamGeneration!=generation||ct.IsCancellationRequested)return;
                         Preview=partial;PreviewChanged();
@@ -61,10 +69,11 @@ namespace PairDesk {
                 ct.ThrowIfCancellationRequested();
                 answer.Text=Util.SafeResponse(answer.Text);
                 entry.Account(a,answer);
+                runTokensSpent+=answer.Tokens>0?answer.Tokens:(prompt.Length+answer.Text.Length)/3+200;
                 return answer;
             }catch(OperationCanceledException){entry.Status="stopped";throw;}
             finally{
-                streamGeneration++;
+                streamGeneration++;ProgressNote="";
                 if(Preview!=""){Preview="";PreviewChanged();}
             }
         }
@@ -94,7 +103,7 @@ namespace PairDesk {
         }
         void EndTeamCall(){
             var cts=Running;
-            ActiveAgent=Progress="";Running=null;CurrentRound=null;
+            ActiveAgent=Progress=ProgressNote="";Running=null;CurrentRound=null;
             cts.Dispose();Save();Updated();
         }
         static void ValidateWork(string title,string instruction){

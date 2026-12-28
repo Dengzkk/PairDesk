@@ -80,6 +80,12 @@ namespace PairDesk {
         public decimal? InputPrice,OutputPrice;
         public string Currency="CNY";
         public bool AllowStreaming=true;
+        public bool CanPropose=true,CanModify=true,CanReview=true,FinalApprover=false;
+        public string PermSummary(){
+            var parts=new List<string>();
+            if(CanPropose)parts.Add("提案");if(CanModify)parts.Add("改码");if(CanReview)parts.Add("复核");if(FinalApprover)parts.Add("终审");
+            return String.Join("·",parts);
+        }
         [ScriptIgnore] public string SessionKey {get;set;}
         [ScriptIgnore] public bool Cli {get{return Provider=="Codex CLI"||Provider=="Claude Code";}}
         [ScriptIgnore] public bool HasKey {get{return !String.IsNullOrWhiteSpace(SessionKey)||!String.IsNullOrEmpty(Vault);}}
@@ -104,11 +110,16 @@ namespace PairDesk {
             try{Vault=Convert.ToBase64String(ProtectedData.Protect(raw,Entropy(),DataProtectionScope.CurrentUser));}
             finally{Array.Clear(raw,0,raw.Length);}
         }
-        public static readonly string[] Kinds={"DeepSeek","OpenAI 兼容","OpenAI Responses","Anthropic Messages","Codex CLI","Claude Code"};
+        public static readonly string[] Kinds={"DeepSeek","OpenAI 兼容","OpenAI Responses","Anthropic Messages","Codex CLI","Claude Code",
+            "通义千问","智谱 GLM","Kimi","火山方舟"};
         public static readonly string[] Colors={"blue","clay","teal","purple","rose","gold","sky","leaf"};
         public static string DefaultUrl(string kind){
             if(kind=="DeepSeek")return "https://api.deepseek.com";
             if(kind=="Anthropic Messages")return "https://api.anthropic.com/v1";
+            if(kind=="通义千问")return "https://dashscope.aliyuncs.com/compatible-mode/v1";
+            if(kind=="智谱 GLM")return "https://open.bigmodel.cn/api/paas/v4";
+            if(kind=="Kimi")return "https://api.moonshot.cn/v1";
+            if(kind=="火山方舟")return "https://ark.cn-beijing.volces.com/api/v3";
             if(kind.StartsWith("OpenAI"))return "https://api.openai.com/v1";
             return "";
         }
@@ -173,6 +184,7 @@ namespace PairDesk {
         public string Id=Util.Id(),Sender="",Name="",Color="",Text="",Kind="chat",Mode="",Quote="",Source="",Request="",File="",Model="";
         public long At=DateTime.UtcNow.Ticks;
         public Proposal Proposal;
+        public TestReport Test;
     }
     public class Proposal {
         public List<Proposal> More=new List<Proposal>();
@@ -180,14 +192,19 @@ namespace PairDesk {
         public string Label(){return More.Count==0?File:(More.Count+1)+" 个文件";}
         public Delta Totals(){return new Delta{Added=Parts().Sum(p=>p.Diff.Added),Removed=Parts().Sum(p=>p.Diff.Removed)};}
         public string File="",BeforeHash="",AfterHash="",Status="pending",Summary="",Author="",Review="",ChangeId="";
-        public int Need,Reviewed,Approved,Rejected;
+        public int Need,Reviewed,Approved,Rejected,RepairDepth;
+        public int FinalNeed,FinalPass;
+        public List<string> FinalDone=new List<string>();
+        [ScriptIgnore] public bool FinalReady {get{return FinalNeed<=0||(FinalDone.Count>=FinalNeed&&FinalPass==FinalNeed);}}
         public List<Edit> Edits=new List<Edit>();
-        public void AddReview(string author,string text){
+        public void AddReview(string author,string text,bool isFinal=false,string agentId=""){
             string verdict=Util.ReviewVerdict(text);
             string tag="[未标明结论] ";
             if(verdict=="approve"){Approved++;tag="[通过] ";}
             else if(verdict=="reject"){Rejected++;tag="[反对] ";}
             Reviewed++;Review=(Review.Length==0?"":Review+"\n\n")+tag+author+"  "+(text??"").Trim();
+            string key=String.IsNullOrEmpty(agentId)?author:agentId;
+            if(isFinal&&!FinalDone.Contains(key)){FinalDone.Add(key);if(verdict=="approve")FinalPass++;}
         }
         public List<int> ReverseOffsets=new List<int>();
         public Delta Diff;
@@ -195,6 +212,7 @@ namespace PairDesk {
     public class Edit { public string Before="", After=""; }
     public class Change {
         public string Id=Util.Id(),Path="",Actor="",Summary="",Kind="";
+        public int Version;
         public long At=DateTime.UtcNow.Ticks;
         public Delta Diff;
     }
@@ -213,6 +231,15 @@ namespace PairDesk {
         public List<MemoryNote> Memory=new List<MemoryNote>();
         public bool UseMemory;
         public List<UsageEntry> Usage=new List<UsageEntry>();
+        public string TestCommand="";
+        public bool AutoTest=false,AutoRepair=false;
+        public int TestTimeout=180,RunTokenBudget=200000,VersionSeq;
+        public List<BoardItem> Board=new List<BoardItem>();
+    }
+    public sealed class TestReport {
+        public string Command="",Status="passed",Output="",Summary="";
+        public int ExitCode;
+        public long Milliseconds;
     }
     public class Storage {
         public readonly string Folder;

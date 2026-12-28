@@ -45,7 +45,7 @@ namespace PairDesk {
         }
         void RenderTabs(){
             TrayTabs.Children.Clear();
-            string[] labels={"文件","改动","输出","任务"};
+            string[] labels={"文件","改动","输出","任务","黑板"};
             int pending=LoadedProject?C.Active.Messages.Count(m=>m.Proposal!=null&&m.Proposal.Status=="pending"):0;
             for(int i=0;i<labels.Length;i++){
                 int key=i;bool chosen=Tab==key;
@@ -99,6 +99,7 @@ namespace PairDesk {
             if(Tab==0){DrawFileItems();return;}
             FileItems.Children.Clear();
             if(Tab==3){DrawJobs();return;}
+            if(Tab==4){DrawBoardItems();return;}
             if(Tab==1){
                 var proposals=C.Active.Messages.Where(m=>m.Proposal!=null&&(m.Proposal.Status=="pending"||m.Proposal.Status=="incomplete")).Reverse().ToList();
                 if(proposals.Count>0)FileItems.Children.Add(Ui.T("本群修改提议",12,Ui.Muted,true).Space(5,6,0,9));
@@ -106,7 +107,7 @@ namespace PairDesk {
                 if(C.State.Changes.Count>0)FileItems.Children.Add(Ui.T("最近保存",12,Ui.Muted,true).Space(5,15,0,9));
                 foreach(var item in C.State.Changes) {
                     var change=item;
-                    FileItems.Children.Add(ChangeButton(change.Path,Storage.LocalTime(change.At)+" · "+change.Actor+" · "+change.Kind,change.Diff,()=>ViewChange(change)));
+                    FileItems.Children.Add(ChangeButton(change.Path,(change.Version>0?"v"+change.Version+" · ":"")+Storage.LocalTime(change.At)+" · "+change.Actor+" · "+change.Kind,change.Diff,()=>ViewChange(change)));
                 }
                 if(proposals.Count+C.State.Changes.Count==0)TrayEmpty("\uE8A5","还没有改动","从下方选择「协作修改」，或在编辑器保存工作区源码，差异会显示在这里。");
             }else{
@@ -270,7 +271,7 @@ namespace PairDesk {
         internal void DiffDialog(string path,Delta delta,string summary,Message message) {
             var p=message==null?null:message.Proposal;
             bool pending=p!=null&&(p.Status=="pending"||p.Status=="incomplete");
-            bool can=pending&&p.Status=="pending"&&p.Need>0&&p.Reviewed==p.Need&&!C.Busy&&!delta.Clipped;
+            bool can=pending&&p.Status=="pending"&&p.Need>0&&p.Reviewed==p.Need&&p.FinalReady&&!C.Busy&&!delta.Clipped;
             var sheet=new Sheet(this,pending?"核对修改提议":"查看文件差异",930,805);
             var head=Ui.G("*,a");head.Put(Ui.T(p==null?path:p.Label(),13,Ui.Ink,true,true));head.Put(Stats(p==null?delta:p.Totals()),1);
             sheet.Body.Children.Add(head.Space(0,0,0,10));sheet.Body.Children.Add(Ui.T(summary,13,Ui.Muted,false,true).Space(0,0,0,12));
@@ -297,11 +298,13 @@ namespace PairDesk {
             if(part.Diff.Clipped){can=false;sheet.Body.Children.Add(Ui.T("差异过长，仅展示部分行。",12,Ui.Red).Space(0,7));}
             }
             if(p!=null){
-                sheet.Body.Children.Add(Ui.T(PlanStatus(p),13,p.Rejected>0?Ui.Red:Ui.Blue,true).Space(0,17,0,8));
+                sheet.Body.Children.Add(Ui.T(PlanStatus(p),13,p.Rejected>0||!p.FinalReady?Ui.Red:Ui.Blue,true).Space(0,17,0,8));
                 if(!String.IsNullOrWhiteSpace(p.Review))sheet.Body.Children.Add(Ui.Box(Ui.Rich(p.Review,14),Ui.Surface,10,new Thickness(14)));
                 string tip=p.Rejected>0?
-                    "注意：有成员明确反对当前差异。只有你判断其意见不成立时才勾选写入；程序不会自动运行测试。":
-                    "复核意见按模型返回的首行结论统计，仍需你核对正文。确认会将差异写入原文件，不自动运行测试。";
+                    "注意：有成员明确反对当前差异。只有你判断其意见不成立时才勾选写入。":
+                    "复核意见按模型返回的首行结论统计，仍需你核对正文。确认会将差异写入原文件。";
+                tip+=(C.State.AutoTest&&!String.IsNullOrWhiteSpace(C.State.TestCommand)?" 确认写入后将自动运行已配置的项目测试命令。":" 本次不会自动运行测试。");
+                if(p.FinalNeed>0)tip+=" 终审确认人规则：需全部 "+p.FinalNeed+" 位终审成员明确「结论：通过」（当前通过 "+p.FinalPass+" 位）。";
                 sheet.Body.Children.Add(Ui.T(tip,12,p.Rejected>0?Ui.Red:Ui.Muted,false,true).Space(0,9));
             }
             sheet.AddAction("引用到聊天",()=>{
@@ -337,7 +340,13 @@ namespace PairDesk {
                 var checkbox=new CheckBox{Content=checkLabel,VerticalAlignment=VerticalAlignment.Center};
                 sheet.Actions.Children.Add(checkbox.Space(18,0,8));
                 var commit=sheet.AddAction("确认写入",()=>{
-                    try{C.Decide(message,true,checkbox.IsChecked==true);sheet.Close();Notify("已写入文件。请按工程规则验证。");}
+                    try{
+                        C.Decide(message,true,checkbox.IsChecked==true);sheet.Close();
+                        if(C.State.AutoTest&&!String.IsNullOrWhiteSpace(C.State.TestCommand)){
+                            Notify("已写入文件，正在后台运行项目测试。");
+                            RunAction(async()=>{await C.VerifyWrite(message,true);});
+                        }else Notify("已写入文件。请按工程规则验证。");
+                    }
                     catch(Exception ex){sheet.Fail(Util.Message(ex));}
                 },true);
                 commit.IsEnabled=false;checkbox.Click+=(s,e)=>commit.IsEnabled=checkbox.IsChecked==true;

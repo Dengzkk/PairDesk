@@ -12,13 +12,14 @@ using System.Threading.Tasks;
 
 [assembly: AssemblyTitle("PairDesk")]
 [assembly: AssemblyDescription("Windows desktop team conversations and reviewed changes")]
-[assembly: AssemblyVersion("0.3.2.0")]
+[assembly: AssemblyVersion("0.5.1.0")]
 [assembly: AssemblyCompany("PairDesk")]
 namespace PairDesk {
     public static class Program {
         [STAThread]
         public static void Main(string[] args) {
-            using(var single=new Mutex(false,@"Local\PairDesk-"+Util.Digest(AppDomain.CurrentDomain.BaseDirectory.ToLowerInvariant()).Substring(0,24))) {
+            string data=DataHome.Resolve(AppDomain.CurrentDomain.BaseDirectory);
+            using(var single=new Mutex(false,@"Local\PairDesk-"+Util.Digest(data.ToLowerInvariant()).Substring(0,24))) {
                 bool acquired=false;
                 try{acquired=single.WaitOne(0);}catch(AbandonedMutexException){acquired=true;}
                 if(!acquired) {Ui.Warn("PairDesk 已经打开。请在任务栏中切换到当前窗口。");return;}
@@ -27,7 +28,6 @@ namespace PairDesk {
                     var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};
                     Ui.Resources();
                     app.DispatcherUnhandledException+=(s,e)=>{e.Handled=true;Ui.Warn(Util.Message(e.Exception));};
-                    string data=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"LocalData");
                     var ctl=new Controller(data);
                     var main=new MainWindow(ctl);
                     app.MainWindow=main;

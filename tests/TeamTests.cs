@@ -16,6 +16,8 @@ namespace PairDesk {
             await MultiFileTests();
             await PrivacyTests();
             ReviewAndCodexGuardTests();
+            await V040Tests();
+            await V051Tests();
             TestCommunity();
             await LegacyData();
             await NewUserSetup();
@@ -72,7 +74,7 @@ namespace PairDesk {
                 Community.Link("idea")=="https://github.com/Dengzkk/PairDesk/issues/new?template=feature.yml"&&
                 Community.Link("issues")=="https://github.com/Dengzkk/PairDesk/issues","Feedback has fixed public issue form URLs and no user content");
             Reject(()=>Community.Link("https://other.invalid/"),"Unknown website actions are not launched");
-            Pass(Community.ParseVersion(Util.Json.DeserializeObject("{\"tag_name\":\"v0.4.0\"}"))>Community.Current,"A newer stable release is recognized");
+            Pass(Community.ParseVersion(Util.Json.DeserializeObject("{\"tag_name\":\"v99.4.0\"}"))>Community.Current,"A newer stable release is recognized");
             Pass(Community.ReleaseRedirect(new Uri("https://github.com/Dengzkk/PairDesk/releases/tag/v1.5.8"))==new Version("1.5.8"),"Public release redirects identify a stable release without consuming REST quota");
             Reject(()=>Community.ReleaseRedirect(new Uri("https://github.com/other/PairDesk/releases/tag/v9.9.9")),"An unrelated repository cannot supply a new version");
             Reject(()=>Community.ReleaseRedirect(new Uri("https://github.com/Dengzkk/PairDesk/releases/tag/v9.9.9-beta")),"An unstable redirect cannot masquerade as a stable release");
