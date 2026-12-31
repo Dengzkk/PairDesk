@@ -47,13 +47,14 @@ namespace PairDesk {
             row.Put(label.Space(0,0,10));
             int i=1;
             foreach(var value in new[]{before,after,expected,outcome}){
-                var text=Ui.T(value,heading?12.5:i==4?13.5:15,heading?Ui.Muted:Ui.Ink,!heading&&(i==2||i==4),true);
+                string hue=heading?Ui.Muted:i==4?Ui.OutcomeColor(outcome):i==2?Ui.Blue:Ui.Ink;
+                var text=Ui.T(value,heading?12.5:i==4?13.5:15,hue,!heading&&(i==2||i==4),true);
                 text.TextAlignment=TextAlignment.Left;
                 if(!heading&&i<4)text.FontFamily=Ui.Mono;
                 row.Put(text.Space(4,0,6),i++);
             }
             int pad=shortTask?5:heading?8:11;
-            return new Border{Child=row,Background=Ui.B(heading?Ui.Surface:Ui.White),Padding=Ui.M(14,pad,10,pad),
+            return new Border{Child=row,Background=Ui.B(heading?Ui.Surface:outcome=="修复"?Ui.Added:Ui.Paper),Padding=Ui.M(14,pad,10,pad),
                 BorderBrush=Ui.B(Ui.Line),BorderThickness=Ui.M(0,0,0,heading?0:1),CornerRadius=new CornerRadius(heading?6:0)};
         }
         static string ResultHeadline(Proposal p,bool verified,string goal){
@@ -133,7 +134,8 @@ namespace PairDesk {
                 if(notice!="")body.Children.Add(Ui.Box(Ui.T(notice,13,Ui.Ink,true,true),Ui.Surface,8,new Thickness(12)).Space(0,0,0,12));
                 var headline=Ui.G("*,a");
                 headline.Put(Ui.T(ResultHeadline(p,verified,request==null?"":request.Text),24,Ui.Ink,true,true));
-                headline.Put(Ui.T("第 "+p.Version+" 版   /   "+C.TaskStatus(task),12.5,Ui.Muted).Space(12),1);
+                var status=C.TaskStatus(task);
+                headline.Put(Ui.T("第 "+p.Version+" 版   /   "+status,12.5,Ui.StatusColor(status),true).Space(12),1);
                 body.Children.Add(headline);
                 if(p.Status=="reverted"||p.Status=="discarded")headline.Margin=Ui.M(0,0,0,14);
                 else{
@@ -145,9 +147,9 @@ namespace PairDesk {
                 if(pending&&dissent){
                     foreach(var opinion in room.Messages.Where(m=>m.Kind=="review"&&m.Request==message.Request&&Util.ReviewVerdict(m.Text)!="approve")){
                         string text=OpinionText(opinion.Text);
-                        var note=Ui.Col(Ui.T(opinion.Name+(p.FinalIds.Contains(opinion.Sender)?"   ·   终审":"   ·   复核"),13,Ui.Ink,true),
+                        var note=Ui.Col(Ui.T(opinion.Name+(p.FinalIds.Contains(opinion.Sender)?"   ·   终审":"   ·   复核"),13,Ui.Warning,true),
                             Ui.T(String.IsNullOrEmpty(text)?"未明确通过，请查看原始意见。":Util.Compact(text,420),14,Ui.Ink,false,true).Space(0,7));
-                        body.Children.Add(Ui.Box(note,Ui.Surface,8,new Thickness(16)).Space(0,0,0,12));
+                        body.Children.Add(Ui.Box(note,Ui.Warm,8,new Thickness(16)).Space(0,0,0,12));
                     }
                 }
                 if(evidence!=null&&p.Status!="discarded"&&p.Status!="reverted"){
@@ -163,7 +165,7 @@ namespace PairDesk {
                     if(!verified)body.Children.Add(Ui.T(problem,13,Ui.Warning,true,true).Space(0,10,0,4));
                 }else if(pending){
                     body.Children.Add(Ui.HRule());
-                    body.Children.Add(DetailLine("复核进度",Ui.T(PlanStatus(p),14,Ui.Ink,false,true)));
+                    body.Children.Add(DetailLine("复核进度",Ui.T(PlanStatus(p),14,dissent?Ui.Warning:Ui.Ink,false,true)));
                     if(!dissent)body.Children.Add(DetailLine("本机验证",Ui.T("未验证。可在两个临时副本上，用相同输入比较结果。",14,Ui.Ink,false,true)));
                 }
                 if((pending&&evidence!=null)||applied){

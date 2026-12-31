@@ -40,7 +40,7 @@ namespace PairDesk {
                     row.Put(Value(check.Before,ActualColor(check.Before,check.BeforePassed)),2);
                     row.Put(Value(check.After,ActualColor(check.After,check.AfterPassed)),3);
                     string outcome=String.IsNullOrWhiteSpace(check.Outcome)?"未验证":check.Outcome;
-                    string color=outcome=="修复"||outcome=="持续通过"?Ui.Green:outcome=="未验证"?Amber:Ui.Red;
+                    string color=Ui.OutcomeColor(outcome);
                     row.Put(Ui.T(outcome,13,color,true,true).Space(8,6,4,6),4);
                     Body.Children.Add(row);Body.Children.Add(Ui.HRule());
                 }

@@ -25,6 +25,14 @@ namespace PairDesk {
             c.Settings.CheckUpdates=false;
             return c;
         }
+        static void CheckResultTheme(MainWindow w,bool night){
+            CheckProjectTheme(w,night?"Compact dark results":"Business results","AdoptTask",night);
+            var labels=Find<TextBlock>(w.ProjectPage).Where(t=>t.IsVisible).ToList();
+            Pass(labels.Any(t=>t.Text=="修复"&&ThemeColor(t.Foreground)==ThemeColor(Ui.B(Ui.Green)))&&
+                labels.Any(t=>t.Text=="持续通过"&&ThemeColor(t.Foreground)==ThemeColor(Ui.B(Ui.Green)))&&
+                ThemeColor(ReviewControl<Button>(w,"DiscardTask").Foreground)==ThemeColor(Ui.B(Ui.Red)),
+                "Result labels and the discard action keep their text and distinct semantic brushes in "+(night?"dark":"light")+" mode");
+        }
         static async Task ProjectJourney(){
             string file,folder=Path.Combine(dir,"青禾订单");
             if(Directory.Exists(folder))folder+=" · 金额";
@@ -45,9 +53,10 @@ namespace PairDesk {
                 var goal=ReviewControl<TextBox>(w,"ProjectGoal");goal.Text=OrderGoal;
                 var initial=goal.Foreground.ToString();
                 Ui.SetAppearance(true);await WaitUi();
-                Pass(goal.Text==OrderGoal&&goal.Foreground.ToString()!=initial&&goal.Foreground.ToString()!=goal.Background.ToString(),
+                Pass(goal.Text==OrderGoal&&(SystemParameters.HighContrast||goal.Foreground.ToString()!=initial)&&goal.Foreground.ToString()!=goal.Background.ToString(),
                     "An open task draft keeps its contents and visible text when switching to dark mode");
                 Ui.SetAppearance(false);await WaitUi();
+                CheckProjectTheme(w,"Project composer after switching back to light mode","PlanTask",false);
                 c.State.CandidateStrict=true;
                 await WaitUi();Capture(w,"v090-home");
                 var start=System.Diagnostics.Stopwatch.StartNew();
@@ -69,6 +78,9 @@ namespace PairDesk {
                 Pass(calls.Count==3&&!calls[2].Contains(FirstReviewerMarker)&&!Find<Button>(w.ProjectPage).Any(x=>x.Name=="AdoptTask"&&x.IsEnabled)&&
                     ReviewText(w.ProjectPage,"1.005"),"Dissent is explained in business terms and blocks writing until explicitly revised");
                 Capture(w,"v090-dissent");
+                Pass(Find<TextBlock>(w.ProjectPage).Any(t=>t.IsVisible&&t.Text.Contains("有异议")&&
+                    ThemeColor(t.Foreground)==ThemeColor(Ui.B(Ui.Warning))),
+                    "The task detail keeps an explicit dissent label in the warning color");
                 Click(ReviewControl<Button>(w,"ReviseTask"));
                 await UntilReview(()=>calls.Count==6&&!c.AnyBusy&&ReviewText(w.ProjectPage,"未验证"),"second independent review");
                 var task=c.State.ProjectTasks.Single();var m=c.TaskProposal(task);
@@ -92,7 +104,7 @@ namespace PairDesk {
                     File.ReadAllBytes(file).SequenceEqual(original),
                     "Two real isolated builds show 1.00 → 1.01 in the task result. The source is still byte-identical");
                 Capture(w,"v090-result");
-                CheckMonochrome(w,"Business results");
+                CheckResultTheme(w,false);
                 w.ShowOverview();await w.LastGitRead;await WaitUi();
                 Pass(w.OverviewActions().Count==1&&w.OverviewActions().Single().Next=="查看成果"&&Find<TextBlock>(w.ProjectPage).Count(t=>t.IsVisible&&t.Text.Contains("写入前验证"))==1&&
                     !ReviewText(w.ProjectPage,"此版只供对照"),"The overview merges a task, its pending decision and evidence into one actionable row");
@@ -102,7 +114,7 @@ namespace PairDesk {
                 Pass(OnWindow(w,ReviewControl<Button>(w,"AdoptTask"))&&w.CompactMenu.IsVisible&&!w.Side.IsVisible&&
                     !Find<TextBox>(w.ProjectPage).Any(x=>x.IsVisible),"Small dark window retains adoption and navigation without requiring a code view");
                 CaptureAt(w,"v090-result-dark-compact",1.25);
-                CheckMonochrome(w,"Compact results");
+                CheckResultTheme(w,true);
                 var impact=Find<TextBlock>(w.ProjectPage).First(x=>x.Text.Contains("OrderAmounts.cs")&&x.IsVisible);
                 var sc=Find<ScrollViewer>(w.ProjectPage).First();
                 Pass(impact.TranslatePoint(new Point(0,impact.ActualHeight),sc).Y<=sc.ViewportHeight,

@@ -4,6 +4,16 @@
 
 **[下载 Windows 便携版](https://github.com/Dengzkk/PairDesk/releases/latest/download/PairDesk-Windows.zip)**　·　[官网](https://dengzkk.github.io/PairDesk/)　·　[版本记录](https://github.com/Dengzkk/PairDesk/releases)　·　[报告问题](https://github.com/Dengzkk/PairDesk/issues/new?template=bug.yml)　·　[免责声明](DISCLAIMER.md)
 
+## v0.10.0 开发版 · 靛蓝薄荷
+
+![靛蓝薄荷主题下的新任务首页](docs/indigo-home.png)
+
+靛蓝按钮用于开始、确认发送和采用修改。薄荷绿标出已修复的用例，琥珀色提示待处理的异议，红色标记失败或放弃操作。每种状态仍保留文字。点窗口右上角的主题图标，可以切换浅色和深色。
+
+[查看发送分工](docs/indigo-scope.png) · [查看终审异议](docs/indigo-dissent.png) · [查看深色窄屏结果](docs/indigo-result-dark-compact.png)
+
+本分支包含开发中的 v0.10.0 源码。上方下载链接指向已发布的稳定版。要试用本分支，请在 Windows PowerShell 中运行 `./build.ps1 -OutputDirectory .\bin\indigo`，再打开 `bin\indigo\PairDesk.exe`。下方的旧版本图片展示各自发布或验收时的界面。
+
 ## v0.9.0 · 从一句需求到验收
 
 以下是本地源码构建，尚未发布。上方下载链接仍指向原公开版本。
@@ -22,7 +32,7 @@
 
 [本轮验收记录与复现方式](docs/acceptance-v0.9.0.md) · [深色窄屏](docs/v090-result-dark-compact.png) · [连接 AI](docs/v090-connect.png) · [继续复核](docs/v090-review-resume.png) · [确认采用](docs/v090-adopt-consent.png)
 
-结果页中的数据来自本机受限 C# 进程，演示助手使用模拟回复。黑白双主题可即时切换。项目菜单仍可进入历史会话、项目记忆、知识库、Git 审查、历史版本和用量。旧版介绍中的导航路径以对应版本为准。
+结果页中的数据来自本机受限 C# 进程，演示助手使用模拟回复。v0.9 的黑白双主题可即时切换。项目菜单仍可进入历史会话、项目记忆、知识库、Git 审查、历史版本和用量。旧版介绍中的导航路径以对应版本为准。
 
 ## v0.8.0 · 选择模型，写入前对照验证
 

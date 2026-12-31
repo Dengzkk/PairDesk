@@ -142,7 +142,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="MenuItem">
-              <Border x:Name="row" Background="Transparent" CornerRadius="5" Padding="8,7,12,7" MinHeight="32">
+              <Border x:Name="row" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" CornerRadius="5" Padding="7,6,11,6" MinHeight="32">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="25"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <ContentPresenter ContentSource="Icon" VerticalAlignment="Center"/>
@@ -154,7 +154,10 @@
               </Border>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsChecked" Value="True"><Setter TargetName="check" Property="Visibility" Value="Visible"/></Trigger>
-                <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource PairDesk.Selected}"/></Trigger>
+                <Trigger Property="IsHighlighted" Value="True">
+                  <Setter TargetName="row" Property="Background" Value="{DynamicResource PairDesk.Selected}"/>
+                  <Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource PairDesk.Focus}"/>
+                </Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter TargetName="row" Property="Opacity" Value="0.5"/></Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
@@ -209,12 +212,18 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ComboBoxItem">
-          <Border x:Name="b" CornerRadius="5" Padding="{TemplateBinding Padding}" Background="Transparent">
+          <Border x:Name="b" CornerRadius="5" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent" Background="Transparent">
             <ContentPresenter/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource PairDesk.Selected}"/></Trigger>
-            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource PairDesk.Surface}"/></Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="b" Property="Background" Value="{DynamicResource PairDesk.Selected}"/>
+              <Setter Property="FontWeight" Value="SemiBold"/>
+            </Trigger>
+            <Trigger Property="IsHighlighted" Value="True">
+              <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource PairDesk.Focus}"/>
+              <Setter TargetName="b" Property="Background" Value="{DynamicResource PairDesk.Surface}"/>
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

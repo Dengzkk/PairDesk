@@ -8,7 +8,7 @@ using System.Windows.Threading;
 namespace PairDesk {
     public partial class MainWindow {
         readonly HashSet<string> OpenDiscussions=new HashSet<string>();
-        const string Amber=Ui.Warning,Warm=Ui.Light,Mint=Ui.Light;
+        const string Amber=Ui.Warning,Warm=Ui.Warm,Mint=Ui.Added;
 
         void ShowDiscussionBudget(List<Agent> team,string tip){
             var room=C.Active;

@@ -118,11 +118,29 @@ namespace PairDesk {
             var mark=Box(text,Light,Math.Round(size*.28));mark.Width=mark.Height=size;
             mark.VerticalAlignment=VerticalAlignment.Center;return mark;
         }
+        public static FrameworkElement Spark(){
+            var art=new Canvas{Width=36,Height=36,VerticalAlignment=VerticalAlignment.Center};
+            art.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M14,4 C16,15 18,18 28,20 C18,22 16,24 14,35 C12,24 10,22 0,20 C10,18 12,15 14,4 Z"),Fill=B(Accent)});
+            art.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M27,0 C28,6 29,7 35,8 C29,9 28,10 27,16 C26,10 25,9 19,8 C25,7 26,6 27,0 Z"),Fill=B(Ocean)});
+            return art;
+        }
+        public static string OutcomeColor(string outcome) {
+            if(outcome=="修复"||outcome=="持续通过")return Green;
+            if(outcome=="引入回归"||outcome=="原有失败")return Red;
+            return Warning;
+        }
+        public static string StatusColor(string status) {
+            if(status=="已采用"||status=="已有答复"||status=="等你验收")return Green;
+            if(status=="有异议"||status=="待检查"||status=="复核未完成"||status=="等你决定"||status=="已中断")return Warning;
+            if(status=="需要处理"||status=="需核对文件")return Red;
+            if(status=="已放弃"||status=="已停止"||status=="已撤销"||status=="已暂停")return Muted;
+            return Blue;
+        }
         public static FrameworkElement Mark(double size=34) {
             var art=new Canvas{Width=32,Height=32};
-            var first=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 4,21 L4,6 Q4,3 7,3 L19,3 Q22,3 22,6 L22,16 Q22,19 19,19 L10,19 L4,24 Z"),Fill=B(Ink)};
-            var other=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 10,13 Q10,10 13,10 L26,10 Q29,10 29,13 L29,28 L24,24 L13,24 Q10,24 10,21 Z"),Stroke=B(White),StrokeThickness=2,Fill=B(Ink),StrokeLineJoin=PenLineJoin.Round};
-            var check=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 15,17 L18,20 L24,14"),Stroke=B(White),StrokeThickness=1.9,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round};
+            var first=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 4,21 L4,6 Q4,3 7,3 L19,3 Q22,3 22,6 L22,16 Q22,19 19,19 L10,19 L4,24 Z"),Fill=B(Ocean)};
+            var other=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 10,13 Q10,10 13,10 L26,10 Q29,10 29,13 L29,28 L24,24 L13,24 Q10,24 10,21 Z"),Stroke=B(White),StrokeThickness=2,Fill=B(Accent),StrokeLineJoin=PenLineJoin.Round};
+            var check=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 15,17 L18,20 L24,14"),Stroke=B(OnAccent),StrokeThickness=1.9,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round};
             art.Children.Add(first);art.Children.Add(other);art.Children.Add(check);
             return new Viewbox{Child=art,Width=size,Height=size,Stretch=Stretch.Uniform,VerticalAlignment=VerticalAlignment.Center};
         }

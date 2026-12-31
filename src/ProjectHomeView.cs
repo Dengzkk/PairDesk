@@ -36,10 +36,16 @@ namespace PairDesk {
             b.MinHeight=38;b.FontSize=14;return b;
         }
         static Button DeskLink(string id,string title,Action act){
-            return Named(Ui.Btn(title,act,"",Ui.Muted).Padded(8,6),id,title);
+            string glyph=id=="ProjectOverview"?"\uE80F":id=="ProjectFiles"?"\uE8DA":id=="ProjectReview"?"\uE8FB":id=="PastChats"?"\uE8F2":"";
+            if(glyph!=""){
+                string color=id=="ProjectFiles"?Ui.Warning:id=="ProjectReview"?Ui.Green:id=="PastChats"?Ui.Violet:Ui.Blue;
+                string tint=id=="ProjectFiles"?Ui.Warm:id=="ProjectReview"?Ui.Added:id=="PastChats"?Ui.Surface:Ui.Shade;
+                return Named(Ui.LabelBtn(glyph,title,act,tint,color,"",13).Padded(12,8).Space(0,0,10),id,title);
+            }
+            return Named(Ui.Btn(title,act,"",id=="DiscardTask"?Ui.Red:Ui.Blue).Padded(8,6),id,title);
         }
         static Button RailLink(string id,string icon,string text,Action action){
-            var b=Named(Ui.LabelBtn(icon,text,action,"",Ui.Ink,"",13.5),id,text);
+            var b=Named(Ui.LabelBtn(icon,text,action,"",id=="NewTask"?Ui.Blue:id=="ConnectAI"?Ui.Green:Ui.Ink,"",13.5),id,text);
             b.HorizontalContentAlignment=HorizontalAlignment.Left;b.MinHeight=38;b.Padding=Ui.M(11,9,10,9);return b;
         }
         void BuildProjectRail(){
@@ -50,7 +56,7 @@ namespace PairDesk {
             picker.Put(Ui.Glyph("\uE70D",11),2);
             var choose=Named(ItemButton(picker,()=>ProjectMenu(false),"项目菜单与切换"),"ProjectPicker","项目菜单与切换");
             choose.MinHeight=42;TaskRail.Put(choose.Space(12,12,12,8));
-            var start=RailLink("NewTask","\uE710","新任务",()=>{if(C.Project.Personal)SelectFolder();else ShowHome(C.State.DiscussOnly);});start.Background=Ui.B(Ui.White);start.BorderBrush=Ui.B(Ui.Line);
+            var start=RailLink("NewTask","\uE710","新任务",()=>{if(C.Project.Personal)SelectFolder();else ShowHome(C.State.DiscussOnly);});start.Background=Ui.B(Ui.Paper);start.BorderBrush=Ui.B(Ui.Edge);
             TaskRail.Put(start.Space(12,0,12,22),0,1);
             taskRows=Ui.Col();TaskRail.Put(Ui.Scroll(taskRows.Space(12,0,12,8)),0,2);
             var bottom=Ui.Col(Ui.HRule().Space(6,0,6,8),
@@ -74,9 +80,9 @@ namespace PairDesk {
                 bool chosen=CurrentPage=="task"&&item==active;string status=C.TaskStatus(item);
                 var row=Ui.G("a,*");
                 row.Put(Ui.Glyph(status=="已采用"||status=="已有答复"?"\uE73E":status=="进行中"?"\uE895":
-                    status=="有异议"||status=="待检查"?"\uE946":"\uECCA",14,chosen?Ui.Ink:Ui.Muted));
+                    status=="有异议"||status=="待检查"?"\uE946":"\uECCA",14,Ui.StatusColor(status)));
                 var name=Ui.T(item.Title,13.5,Ui.Ink,chosen,true);name.MaxHeight=44;name.TextTrimming=TextTrimming.CharacterEllipsis;
-                row.Put(Ui.Col(name,Ui.T(status,12,Ui.Muted).Space(0,4)).Space(10,0,0,0),1);
+                row.Put(Ui.Col(name,Ui.T(status,12,Ui.StatusColor(status),true).Space(0,4)).Space(10,0,0,0),1);
                 var button=ItemButton(row,()=>ShowTask(item),item.Title+" · "+status,chosen?Ui.Light:"");
                 button.Tag=item.Id;button.Name="TaskRow";taskRows.Children.Add(button.Space(0,0,0,4));
             }
@@ -137,7 +143,7 @@ namespace PairDesk {
             if(!LoadedProject)return;
             if(!C.Project.Personal){ShowHome(C.State.DiscussOnly);return;}
             SelectPage("welcome");
-            var title=Ui.T("想改哪个项目？",28,Ui.Ink,true);
+            var title=Ui.Row(Ui.Spark().Space(0,0,10),Ui.T("想改哪个项目？",28,Ui.Ink,true));
             var panel=Ui.Col(title,Ui.T("选择电脑上的文件夹，或先用离线示例体验一次验收。",14,Ui.Muted,false,true).Space(0,12,0,26));
             var actions=Ui.Row(DeskButton("OpenProject","打开项目",SelectFolder,true),
                 DeskButton("OfflineExample","离线示例",OfflineExample).Space(10),DeskLink("FreeChat","自由聊天",()=>SwitchRoom(C.Active.Id)).Space(8));
@@ -185,18 +191,18 @@ namespace PairDesk {
             int length=prior==null?0:prior.SelectionLength;
             double offset=prior==null?0:prior.VerticalOffset;
             var body=Ui.Col();
-            body.Children.Add(Ui.T("你想改什么？",28,Ui.Ink,true).Space(0,0,0,20));
+            body.Children.Add(Ui.Row(Ui.Spark().Space(0,0,10),Ui.T("你想改什么？",28,Ui.Ink,true)).Space(0,0,0,20));
             var input=goalInput=Named(Ui.Field(state.ProjectDraft,true),"ProjectGoal","任务目标与限制条件");
             input.MaxLength=8000;input.Height=116;input.FontSize=16;input.Padding=new Thickness(0);input.BorderThickness=new Thickness(0);
-            input.Background=Ui.B(Ui.White);input.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
+            input.Background=Ui.B(Ui.Paper);input.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
             var hint=Ui.T("描述想要的结果，例如“修复平均金额偶尔少一分的问题”",15,Ui.Faint,false,true);
             hint.IsHitTestVisible=false;hint.VerticalAlignment=VerticalAlignment.Top;
             var text=Ui.G();text.Put(input);text.Put(hint);
             var tool=Ui.G("a,a,*,a");
-            var mode=tool.Put(Named(Ui.Btn("",null,"",Ui.Ink,Ui.Line).Padded(12,7),"TaskMode","切换工作方式"));
+            var mode=tool.Put(Named(Ui.Btn("",null,Ui.Shade,Ui.Blue,"").Padded(12,7),"TaskMode","切换工作方式"));
             Action updateMode=()=>{
                 string label=state.DiscussOnly?"先讨论":"帮我完成";
-                mode.Content=Ui.Row(Ui.T(label,13,Ui.Ink,true),Ui.Glyph("\uE70D",10,Ui.Muted).Space(9));
+                mode.Content=Ui.Row(Ui.T(label,13,Ui.Blue,true),Ui.Glyph("\uE70D",10,Ui.Muted).Space(9));
                 AutomationProperties.SetName(mode,label+"，切换工作方式");
             };
             mode.Click+=(s,e)=>{
@@ -213,8 +219,8 @@ namespace PairDesk {
             attach.Margin=Ui.M(7,0,0,0);
             if(selectedScope!=null)tool.Put(DeskLink("ScopeCount",selectedScope.Count+" 个文件",()=>ChooseTaskScope(null)),2).HorizontalAlignment=HorizontalAlignment.Left;
             planButton=tool.Put(DeskButton("PlanTask","开始",PlanTask,true),3);
-            planButton.MinWidth=86;
-            var compose=Ui.Box(Ui.Col(text,tool.Space(0,14,0,0)),Ui.White,12,Ui.M(18,17,15,14),Ui.Edge);
+            planButton.MinWidth=94;planButton.FontWeight=FontWeights.SemiBold;
+            var compose=Ui.Box(Ui.Col(text,tool.Space(0,14,0,0)),Ui.Paper,15,Ui.M(18,17,15,14),Ui.Edge);
             body.Children.Add(compose);
             input.IsKeyboardFocusWithinChanged+=(s,e)=>compose.BorderBrush=Ui.B(input.IsKeyboardFocusWithin?Ui.Focus:Ui.Edge);
             Action update=()=>{
@@ -234,7 +240,7 @@ namespace PairDesk {
             var links=Ui.Row(DeskLink("ProjectOverview","项目总览",ShowOverview),
                 DeskLink("ProjectFiles","查看文件",OpenProjectFiles),DeskLink("ProjectReview","检查改动",OpenGitReview),
                 DeskLink("PastChats","历史会话",ConversationHistory));
-            body.Children.Add(links.Space(-6,24));
+            body.Children.Add(links.Space(0,22));
             ProjectPage.Child=Centered(body,752);DrawTaskRail();
             Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{
                 if(input.IsVisible&&input==goalInput){

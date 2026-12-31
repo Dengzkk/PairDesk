@@ -8,28 +8,45 @@ using System.Windows.Media;
 
 namespace PairDesk {
     public static partial class Ui {
+        public const string Paper="Paper",Warm="Warm",Violet="Violet",Shade="Shade",Ocean="Ocean";
         static bool dark;
         static ResourceDictionary styles;
         // Keys describe roles. Two roles can share a shade today without aliasing their
         // brushes, including the inverse text on buttons and the document background.
         static readonly Dictionary<string,string[]> Palette=new Dictionary<string,string[]>{
-            {White,new[]{"#FFFFFF","#151515"}},{Ink,new[]{"#171717","#F5F5F5"}},
-            {Muted,new[]{"#626262","#B8B8B8"}},{Faint,new[]{"#707070","#A8A8A8"}},
-            {Surface,new[]{"#F7F7F7","#1C1C1C"}},{Nav,new[]{"#F7F7F7","#1C1C1C"}},
-            {Light,new[]{"#EAEAEA","#343434"}},{Line,new[]{"#E5E5E5","#393939"}},
-            {Accent,new[]{"#171717","#F5F5F5"}},{OnAccent,new[]{"#FFFFFF","#171717"}},
-            {Blue,new[]{"#242424","#EEEEEE"}},{Green,new[]{"#262626","#E6E6E6"}},
-            {Red,new[]{"#252525","#F1F1F1"}},{Warning,new[]{"#404040","#D4D4D4"}},
-            {Removed,new[]{"#E8E8E8","#393939"}},{Added,new[]{"#F3F3F3","#292929"}},
-            {Focus,new[]{"#202020","#EDEDED"}},{Edge,new[]{"#CDCDCD","#505050"}},
-            {"Hover",new[]{"#0F000000","#12FFFFFF"}},{"Pressed",new[]{"#1F000000","#24FFFFFF"}},
-            {"Thumb",new[]{"#88909090","#889E9E9E"}},{"Selection",new[]{"#969696","#999999"}}
+            {White,new[]{"#F9FAFE","#111A2E"}},
+            {Ink,new[]{"#162748","#EAF0FF"}},
+            {Muted,new[]{"#4D607D","#B3C3E1"}},
+            {Faint,new[]{"#52637A","#AFC1DF"}},
+            {Surface,new[]{"#EEF2FC","#1B2A43"}},
+            {Nav,new[]{"#E8EEFC","#0C1426"}},
+            {Light,new[]{"#D5E1FF","#263C68"}},
+            {Line,new[]{"#D9E1F1","#2E405E"}},
+            {Accent,new[]{"#4054D6","#99B1FF"}},
+            {OnAccent,new[]{"#FFFFFF","#0D204F"}},
+            {Blue,new[]{"#304FB7","#AAC3FF"}},
+            {Green,new[]{"#067254","#56DCB3"}},
+            {Red,new[]{"#B33446","#FF869C"}},
+            {Warning,new[]{"#955000","#FFC066"}},
+            {Removed,new[]{"#FCE8EC","#422635"}},
+            {Added,new[]{"#E0F7ED","#133E39"}},
+            {Focus,new[]{"#526FE4","#9BB6FF"}},
+            {Edge,new[]{"#BAC9E4","#546C93"}},
+            {Paper,new[]{"#FFFFFF","#192640"}},
+            {Warm,new[]{"#FFF2D8","#432F1E"}},
+            {Violet,new[]{"#6743B4","#C8A7FF"}},
+            {Shade,new[]{"#E4EBFF","#253B68"}},
+            {Ocean,new[]{"#008675","#54E3C4"}},
+            {"Hover",new[]{"#124459C8","#2079A8FF"}},
+            {"Pressed",new[]{"#264459C8","#336995F1"}},
+            {"Thumb",new[]{"#887D8EAF","#8898ACD4"}},
+            {"Selection",new[]{"#8AAFFF","#5272B2"}},
         };
         static Color PaletteColor(string role){
             if(SystemParameters.HighContrast){
                 if(role==Accent||role=="Selection")return SystemColors.HighlightColor;
                 if(role==OnAccent)return SystemColors.HighlightTextColor;
-                if(role==White||role==Surface||role==Nav||role==Added||role==Removed||role==Light)return SystemColors.WindowColor;
+                if(role==White||role==Warm||role==Paper||role==Shade||role==Surface||role==Nav||role==Added||role==Removed||role==Light)return SystemColors.WindowColor;
                 if(role=="Hover"||role=="Pressed")return Colors.Transparent;
                 return SystemColors.WindowTextColor;
             }

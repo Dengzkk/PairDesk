@@ -52,7 +52,7 @@ namespace PairDesk {
             UseLayoutRounding=true;TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
             Root=Ui.G("246,*,326","a,*");Content=Ui.Box(Root,Ui.White,0,null,Ui.Line);
             BuildChrome();BuildSidebar();BuildConversation();BuildTray();BuildProjectPages();BuildProjectRail();
-            ToastBox=Root.Put(Ui.Box(Ui.T("",13,Ui.White,false,true),Ui.Ink,10,Ui.M(16,11,16,11)),0,0,3,2);
+            ToastBox=Root.Put(Ui.Box(Ui.T("",13,Ui.OnAccent,false,true),Ui.Accent,10,Ui.M(16,11,16,11)),0,0,3,2);
             ToastBox.HorizontalAlignment=HorizontalAlignment.Center;ToastBox.VerticalAlignment=VerticalAlignment.Top;
             ToastBox.Margin=Ui.M(25,120,25,0);ToastBox.MaxWidth=630;ToastBox.Visibility=Visibility.Collapsed;Panel.SetZIndex(ToastBox,12);
             ToastBox.MouseLeftButtonDown+=(s,e)=>ToastBox.Visibility=Visibility.Collapsed;
@@ -74,8 +74,8 @@ namespace PairDesk {
         }
         void BuildChrome(){
             var title=Ui.G("*,a,a,a,a");title.Height=46;
-            title.Background=Ui.B(Ui.White);
-            var brand=Ui.Row(Ui.Mark(24),Ui.T("PairDesk",15,Ui.Ink,true).Space(8));
+            title.Background=Ui.B(Ui.Paper);
+            var brand=Ui.Row(Ui.Mark(26),Ui.T("PairDesk",15,Ui.Blue,true).Space(8));
             CompactMenu=Named(Ui.Icon("\uE700","打开项目菜单",NavigationMenu,Ui.Ink,16),"ProjectMenu","打开项目菜单");
             var route=Ui.G("a,a,*");
             route.Put(CompactMenu);route.Put(brand.Space(4),1);
@@ -104,7 +104,7 @@ namespace PairDesk {
             top.Put(labels.Space(10),1);top.Put(Named(Ui.Icon("\uE712","项目菜单",()=>ProjectMenu(false),Ui.Muted,16),"ChatTools","项目菜单"),2);
             labels.Cursor=Cursors.Hand;labels.ToolTip="切换工作区";labels.MouseLeftButtonUp+=(s,e)=>WorkspaceChooser();
             ChatRail.Put(top.Space(17,23,13,19));
-            AddGroup=Ui.LabelBtn("\uE710","新建群聊",()=>GroupDialog(null),Ui.Ink,Ui.White,Ui.Edge);
+            AddGroup=Ui.LabelBtn("\uE710","新建群聊",()=>GroupDialog(null),Ui.Accent,Ui.OnAccent,Ui.Edge);
             OverviewButton=Ui.LabelBtn("\uE80F","项目总览",ShowOverview,"",Ui.Ink);
             OverviewButton.Name="LegacyOverview";OverviewButton.Height=38;OverviewButton.HorizontalContentAlignment=HorizontalAlignment.Left;
             AddGroup.Height=37;ChatRail.Put(Ui.Col(OverviewButton.Space(0,0,0,8),AddGroup).Space(14,0,14,16),0,1);

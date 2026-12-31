@@ -11,13 +11,41 @@ using System.Windows.Automation;
 
 namespace PairDesk {
     partial class Tests {
-        static void CheckMonochrome(Window w,string surface){
-            var colors=Find<TextBlock>(w).Where(t=>t.IsVisible&&t.Text!=""&&t.Foreground is SolidColorBrush)
-                .Select(t=>((SolidColorBrush)t.Foreground).Color).ToList();
+        static Color ThemeColor(Brush brush){
+            var solid=brush as SolidColorBrush;
+            if(solid==null||solid.Color.A!=255||solid.Opacity!=1)throw new Exception("Expected an opaque theme brush");
+            return solid.Color;
+        }
+        static double ThemeContrast(Color a,Color b){
+            // WPF scRGB components are already linear, unlike the byte-valued sRGB channels.
+            Func<Color,double> luminance=c=>.2126*c.ScR+.7152*c.ScG+.0722*c.ScB;
+            double x=luminance(a),y=luminance(b);
+            return (Math.Max(x,y)+.05)/(Math.Min(x,y)+.05);
+        }
+        static void CheckProjectTheme(Window w,string surface,string primaryName,bool night){
             var controls=Find<Button>(w).Where(b=>b.IsVisible&&b.IsEnabled).ToList();
-            Pass(colors.Count>0&&colors.All(v=>v.R==v.G&&v.R==v.B)&&controls.Count>0&&controls.All(b=>
+            Pass(controls.Count>0&&controls.All(b=>
                 !String.IsNullOrWhiteSpace(AutomationProperties.GetName(b))||b.Content is string&&!String.IsNullOrWhiteSpace((string)b.Content)),
-                surface+" has neutral text and accessible action names");
+                surface+" exposes accessible names for all enabled actions");
+            var action=ReviewControl<Button>(w,primaryName);
+            Color fill=ThemeColor(action.Background),caption=ThemeColor(action.Foreground);
+            Color canvas=ThemeColor(Ui.B(Ui.White)),ink=ThemeColor(Ui.B(Ui.Ink));
+            if(SystemParameters.HighContrast){
+                Pass(fill==SystemColors.HighlightColor&&caption==SystemColors.HighlightTextColor&&
+                    ink==SystemColors.WindowTextColor&&canvas==SystemColors.WindowColor,
+                    surface+" honors Windows high contrast instead of forcing brand colors");
+                return;
+            }
+            var accent=night?Color.FromRgb(0x99,0xB1,0xFF):Color.FromRgb(0x40,0x54,0xD6);
+            Pass(fill==accent&&ThemeContrast(fill,caption)>=4.5&&ThemeContrast(ink,canvas)>=4.5&&
+                ThemeContrast(ThemeColor(Ui.B(Ui.Muted)),canvas)>=4.5,
+                surface+" uses the expected indigo action and readable primary and secondary text");
+            Color success=ThemeColor(Ui.B(Ui.Green)),warning=ThemeColor(Ui.B(Ui.Warning)),error=ThemeColor(Ui.B(Ui.Red));
+            Pass(new[]{fill,success,warning,error}.Distinct().Count()==4&&success.G>success.R&&success.G>success.B&&
+                warning.R>warning.G&&warning.G>warning.B&&error.R>error.B&&error.R>error.G&&
+                ThemeContrast(success,ThemeColor(Ui.B(Ui.Added)))>=4.5&&
+                ThemeContrast(warning,ThemeColor(Ui.B(Ui.Warm)))>=4.5&&ThemeContrast(error,canvas)>=4.5,
+                surface+" keeps success, warning and error colors distinct from the primary action and readable on their backgrounds");
         }
         static async Task ProjectAccess(){
             string file,root=Path.Combine(dir,"项目连接与迁移");
@@ -125,7 +153,7 @@ namespace PairDesk {
                 Pass(OnWindow(w,ReviewControl<Button>(w,"OpenProject"))&&OnWindow(w,ReviewControl<Button>(w,"OfflineExample"))&&
                     !w.Tray.IsVisible&&calls.Count==0,"First launch offers a local folder and an offline sample without login");
                 Capture(w,"v090-welcome");
-                CheckMonochrome(w,"First launch");
+                CheckProjectTheme(w,"First launch","OpenProject",false);
                 await TestSheetAsync(()=>Click(ReviewControl<Button>(w,"OfflineExample")),async sheet=>{
                     Click(FindBtn(sheet,"查看复核意见"));Click(FindBtn(sheet,"模拟按意见修订"));
                     Pass(ReviewText(sheet,"模拟数据")&&ReviewText(sheet,"1.01")&&calls.Count==0,"Offline walkthrough is explicitly simulated and never calls an assistant");
@@ -162,7 +190,7 @@ namespace PairDesk {
                     Pass(ReviewText(d,"本机客户端")&&ReviewText(d,"使用 API")&&calls.Count==0,
                         "A missing connection opens in place without sending a probe");
                     Capture(d,"v090-connect");
-                    CheckMonochrome(d,"Connection sheet");
+                    CheckProjectTheme(d,"Connection sheet","QuickSave",false);
                     var provider=ReviewControl<ComboBox>(d,"QuickProvider");var key=ReviewControl<PasswordBox>(d,"QuickKey");
                     key.Password="sample-test";provider.SelectedIndex=1;
                     Pass(key.Password==""&&calls.Count==0,"Changing the selected provider clears the typed secret");
@@ -177,7 +205,7 @@ namespace PairDesk {
                 Pass(w.CompactMenu.IsVisible&&!w.Side.IsVisible&&OnWindow(w,ReviewControl<Button>(w,"PlanTask"))&&
                     input.Text==draft&&AutomationProperties.GetName(input)!="","Compact home keeps its accessible composer, action and navigation");
                 CaptureAt(w,"v090-home-dark-compact",1.25);
-                CheckMonochrome(w,"Compact dark home");
+                CheckProjectTheme(w,"Compact dark home","PlanTask",true);
                 w.Width=1920;w.Height=1080;await WaitUi();CaptureAt(w,"v090-home-dark-wide",1.5);
                 Click(ReviewControl<Button>(w,"ToggleTheme"));w.Width=1366;w.Height=768;await WaitUi();
                 await TestSheet(()=>Click(ReviewControl<Button>(w,"ConnectAI")),d=>{

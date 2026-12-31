@@ -71,7 +71,7 @@ namespace PairDesk {
             var list=Ui.Col();
             foreach(var a in agents){
                 var role=readOnly?"分析":a==agents[0]?"主笔":a.FinalApprover?"终审":"复核";
-                var row=Ui.G("126,*");row.Put(Ui.T(role+"   "+a.Name,13.5,Ui.Ink,true,true));
+                var row=Ui.G("126,*");row.Put(Ui.T(role+"   "+a.Name,13.5,a.FinalApprover?Ui.Violet:a==agents[0]?Ui.Blue:Ui.Green,true,true));
                 row.Put(Ui.T(TaskAddress(a),12.5,Ui.Muted,false,true).Space(8),1);
                 list.Children.Add(row.Space(0,0,0,5));
             }
@@ -84,7 +84,7 @@ namespace PairDesk {
             var column=Ui.G();column.MaxWidth=width;column.Put(body);
             frame.Put(Ui.Scroll(column.Space(32,tight?12:28,32,tight?10:26)));
             var footer=Ui.G();footer.MaxWidth=width;footer.Put(bottom);
-            frame.Put(new Border{Child=footer,Background=Ui.B(Ui.White),BorderBrush=Ui.B(Ui.Line),
+            frame.Put(new Border{Child=footer,Background=Ui.B(Ui.Paper),BorderBrush=Ui.B(Ui.Line),
                 BorderThickness=Ui.M(0,1),Padding=Ui.M(32,tight?10:14,32,tight?10:16)},0,1);
             return frame;
         }
