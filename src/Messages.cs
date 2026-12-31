@@ -59,7 +59,7 @@ namespace PairDesk {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{if(bottom&&pinned||bottom&&C.Busy&&String.IsNullOrEmpty(C.Progress))FeedScroll.ScrollToEnd();else FeedScroll.ScrollToVerticalOffset(pos);}));
         }
         Button Example(string question){
-            var item=Ui.G("*,a");item.Put(Ui.T(question,13,"#405674",false,true));item.Put(Ui.Glyph("\uE76C",12,"#91A1BE").Space(15),1);
+            var item=Ui.G("*,a");item.Put(Ui.T(question,13,Ui.Ink,false,true));item.Put(Ui.Glyph("\uE76C",12,Ui.Muted).Space(15),1);
             var b=Ui.Btn(item,()=>{Input.Text=question;Input.CaretIndex=question.Length;Input.Focus();}).Padded(0,6);
             b.HorizontalContentAlignment=HorizontalAlignment.Stretch;return b.Space(0,5);
         }
@@ -68,13 +68,15 @@ namespace PairDesk {
             bool mine=m.Sender=="user";
             if(m.Kind=="test"){
                 bool ok=m.Test!=null&&m.Test.Status=="passed";
-                var info=Ui.G("a,*,a");info.Put(Ui.Glyph(ok?"\uE73E":"\uEA39",14,ok?Ui.Green:Ui.Red));
-                info.Put(Ui.T(m.Text,12.5,ok?Ui.Muted:Ui.Red,false,true).Space(7,0,5),1);
-                if(m.Test!=null&&!ok){
+                bool failed=m.Test!=null&&m.Test.Status=="failed";
+                bool unknown=m.Test==null||m.Test.ResultLabel()=="未验证";
+                var info=Ui.G("a,*,a");info.Put(Ui.Glyph(ok?"\uE73E":failed?"\uEA39":"\uE946",14,ok?Ui.Green:failed?Ui.Red:Ui.Muted));
+                info.Put(Ui.T((unknown?"未验证 · 旧记录缺少执行状态\n":"")+m.Text,12.5,failed?Ui.Red:Ui.Muted,false,true).Space(7,0,5),1);
+                if(m.Test!=null&&m.Test.Status=="failed"&&!m.Test.Redacted){
                     var fix=Ui.Btn("让主笔修复报错",()=>RunAction(()=>C.RepairTestFailure(m)),Ui.White,Ui.Blue,"","主笔根据报错拟修，其他成员复核；不会自动写入，可能计费").Padded(8,4);
                     fix.IsEnabled=!C.Busy;info.Put(fix,2);
                 }
-                var box=Ui.Box(info,ok?"":"#FFF1F0",9,Ui.M(10,7,10,7));box.Uid=m.Id;box.HorizontalAlignment=HorizontalAlignment.Center;return box.Space(0,3,0,18);
+                var box=Ui.Box(info,failed?Ui.Surface:"",9,Ui.M(10,7,10,7));box.Uid=m.Id;box.HorizontalAlignment=HorizontalAlignment.Center;return box.Space(0,3,0,18);
             }
             if(m.Kind=="notice"||m.Kind=="error"){
                 bool err=m.Kind=="error";
@@ -89,7 +91,7 @@ namespace PairDesk {
                     if(original!=null)options.Children.Add(Ui.Btn("重新编辑",()=>{if(Input.Text.Trim().Length>0){Notify("请先处理当前草稿。");return;}Input.Text=original.Text;Input.Focus();if(original.File!="")Notify("请重新核对并选择附件。");},"",Ui.Blue).Padded(5,0));
                     info.Put(options,2);
                 }
-                var box=Ui.Box(info,err?"#FFF1F0":"",9,Ui.M(10,7,10,7));box.Uid=m.Id;box.HorizontalAlignment=HorizontalAlignment.Center;return box.Space(0,3,0,18);
+                var box=Ui.Box(info,err?Ui.Surface:"",9,Ui.M(10,7,10,7));box.Uid=m.Id;box.HorizontalAlignment=HorizontalAlignment.Center;return box.Space(0,3,0,18);
             }
             var row=Ui.G(mine?"*,a,a":"a,a,*");
             var stack=Ui.Col();stack.MaxWidth=Math.Max(230,Math.Min(775,(MainArea.ActualWidth>0?MainArea.ActualWidth:690)-132));row.Tag=stack;
@@ -110,12 +112,12 @@ namespace PairDesk {
             if(!mine)meta.Children.Add(time.Space(9,0,7));
             if(!mine&&C.Settings.ShowUsage&&m.Tokens>0)meta.Children.Add(Ui.T(m.Tokens.ToString("N0")+" tokens",11,Ui.Muted).Space(1,0,6));
             string tag=m.Kind=="review"?"复核":m.Kind=="proposal"?"修改提议":m.Source=="import"?"历史":m.Mode;
-            if(!String.IsNullOrWhiteSpace(tag))meta.Children.Add(Ui.Box(Ui.T(tag,10.5,m.Source=="import"?Ui.Muted:Ui.Blue),m.Source=="import"?"#EDF0F6":Ui.Light,5,Ui.M(6,2,6,2)).Space(5,0,5));
+            if(!String.IsNullOrWhiteSpace(tag))meta.Children.Add(Ui.Box(Ui.T(tag,10.5,m.Source=="import"?Ui.Muted:Ui.Blue),m.Source=="import"?Ui.Light:Ui.Light,5,Ui.M(6,2,6,2)).Space(5,0,5));
             if(!mine)meta.Children.Add(actions);
             meta.HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left;
             stack.Children.Add(meta.Space(1,0,0,6));
             var inside=Ui.Col();
-            if(m.Quote.Length>0)inside.Children.Add(Ui.Box(Ui.T(Util.Compact(m.Quote,135),12,"#586E93",false,true),"#D9E6FC",7,Ui.M(9,5,9,5)).Space(0,0,0,8));
+            if(m.Quote.Length>0)inside.Children.Add(Ui.Box(Ui.T(Util.Compact(m.Quote,135),12,Ui.Muted,false,true),Ui.Line,7,Ui.M(9,5,9,5)).Space(0,0,0,8));
             bool isLong=m.Text.Length>850;
             bool open=ExpandedMessages.Contains(m.Id);
             var text=Ui.Rich(isLong&&!open?Util.Clip(m.Text,480):m.Text,C.Settings.Size);
@@ -127,21 +129,29 @@ namespace PairDesk {
             if(m.File.Length>0&&m.Proposal==null)inside.Children.Add(Ui.T("附件  "+m.File,12,Ui.Blue,false,true).Space(0,7));
             if(m.Proposal!=null){
                 var plan=m.Proposal;
+                if(plan.Version>1||!String.IsNullOrEmpty(plan.ReviewId)){
+                    var source=C.Active.Messages.FirstOrDefault(x=>x.Id==plan.PreviousId&&x.Proposal!=null);
+                    var lineage=Ui.Row(Ui.T("提议 v"+plan.Version+(String.IsNullOrEmpty(plan.ReviewId)?"":"  ·  来自 Git 审查"),12,Ui.Blue,true));
+                    if(source!=null)lineage.Children.Add(Ui.Btn("查看上一版",()=>Review(source),"",Ui.Blue).Padded(8,2).Space(4));
+                    inside.Children.Add(lineage.Space(0,8));
+                }
                 var button=Ui.G("a,*,a,a");
                 button.Put(Ui.Glyph("\uE8A5",14,Ui.Blue));button.Put(Ui.T(Path.GetFileName(plan.Label()),13,Ui.Ink,true).Space(9,0,10),1);
                 button.Put(Stats(plan.Totals()),2);button.Put(Ui.Glyph("\uE76C",12,Ui.Muted).Space(12),3);
                 var view=Ui.Btn(button,()=>Review(m),Ui.Surface,Ui.Muted,Ui.Line).Padded(12,11);view.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                 inside.Children.Add(view.Space(0,11));
                 inside.Children.Add(Ui.T(PlanStatus(plan),11.5,plan.Status=="applied"?Ui.Green:((plan.Status=="pending"||plan.Status=="incomplete")&&(plan.Rejected>0||!plan.FinalReady))?Ui.Red:Ui.Muted,false,true).Space(0,6));
-                if((plan.Status=="pending"||plan.Status=="incomplete")&&plan.Reviewed>=plan.Need&&(plan.Rejected>0||!plan.FinalReady)){
-                    var reviseBtn=Ui.Btn("让主笔按复核意见修订（填入草稿）",()=>{
-                        C.Active.Mode=2;
-                        Input.Text="请根据复核意见修订上一版改动提议（"+plan.Label()+"）。\n复核意见原文：\n"+Util.Clip(plan.Review,3400)+"\n\n请针对上述意见修正后重新给出完整修改提议。";
-                        DrawComposer();Input.Focus();Input.CaretIndex=Input.Text.Length;
-                        Notify("修订要求已填入下方草稿，确认接收范围后再发送（不会自动调用模型）。");
-                    },"",Ui.Blue,"","不会自动发送，只把复核意见整理成下一轮指令放进输入框").Padded(4,2);
-                    reviseBtn.HorizontalAlignment=HorizontalAlignment.Left;inside.Children.Add(reviseBtn.Space(0,2,0,2));
+                var planActions=new WrapPanel();
+                if(CandidateAvailable(plan)){
+                    if(plan.Candidate!=null)inside.Children.Add(Ui.T(CandidateSummary(plan),12,Ui.Muted,false,true).Space(0,4));
+                    planActions.Children.Add(CandidateButton(m,this,"CandidateFromChat").Space(0,4,8,0));
                 }
+                if(plan.Status=="pending"||plan.Status=="incomplete"||plan.Status=="superseded"){
+                    var reviseBtn=Ui.Btn("按意见修订",()=>OpenProposalRevision(m),"",Ui.Blue,"","恢复选区与成员，在独立的修订草稿中核对意见").Padded(4,2);
+                    reviseBtn.IsEnabled=!C.Busy;
+                    planActions.Children.Add(reviseBtn.Space(0,4,0,0));
+                }
+                if(planActions.Children.Count>0)inside.Children.Add(planActions);
                 if(plan.Status=="applied"&&!C.Project.Personal&&!String.IsNullOrWhiteSpace(C.State.TestCommand)){
                     var runTest=Ui.Btn("运行测试",()=>RunAction(async()=>{await C.VerifyWrite(m,C.State.AutoRepair);}),"",Ui.Blue,"","在工程目录执行："+C.State.TestCommand).Padded(0,2);
                     runTest.IsEnabled=!C.Busy;runTest.HorizontalAlignment=HorizontalAlignment.Left;inside.Children.Add(runTest.Space(0,4));
@@ -153,7 +163,7 @@ namespace PairDesk {
                     inside.Children.Add(click.Space(0,5));
                 }
             }
-            var wrap=Ui.Box(inside,mine?"#E3EDFF":Ui.White,14,Ui.M(16,12,16,13),mine?"#D5E3FC":"#E1E7F0");
+            var wrap=Ui.Box(inside,mine?Ui.Light:Ui.White,14,Ui.M(16,12,16,13),mine?Ui.Line:Ui.Line);
             wrap.CornerRadius=mine?new CornerRadius(14,4,14,14):new CornerRadius(4,14,14,14);
             wrap.HorizontalAlignment=mine?HorizontalAlignment.Right:HorizontalAlignment.Left;
             var context=new ContextMenu();
@@ -186,16 +196,23 @@ namespace PairDesk {
             row.Put(stack.Space(mine?0:11,0,mine?11:0),1);
             return row.Space(0,0,0,22);
         }
-        string PlanStatus(Proposal p) {
-            if(p.Status=="applied")return "已写入 · 点开可撤销";
+        string PlanStatus(Proposal p,Room room=null) {
+            if(p.Status=="applied"){
+                room=room??C.Active;
+                var source=room.Messages.FirstOrDefault(m=>m.Proposal==p);
+                var test=source==null?null:room.Messages.LastOrDefault(m=>m.Request==source.Id&&m.Test!=null);
+                return "你已批准写入 · "+(test==null?"尚未运行写后测试":test.Test.Summary)+" · 点开可撤销";
+            }
             if(p.Status=="reverted")return "已撤销 · 已还原原始文件";
             if(p.Status=="discarded")return "已放弃，原文件未改动";
+            if(p.Status=="superseded")return "已发起新版提议 · 此版只供对照";
             if(p.Status=="incomplete")return "复核未完成，不能写入";
             if(p.Need!=p.Reviewed)return "正在复核  "+p.Reviewed+" / "+p.Need;
             if(p.FinalNeed>0&&!p.FinalReady)return "终审未全部通过（通过 "+p.FinalPass+" / "+p.FinalNeed+"）· 暂不能写入";
             if(p.Rejected>0)return "有 "+p.Rejected+" 位复核者明确反对 · 点开后慎重决定";
             if(p.Approved+p.Rejected<p.Reviewed)return "已收到 "+p.Reviewed+" 份意见（含未标明结论），等你决定";
-            return "复核通过 "+p.Approved+" / "+p.Need+" · 等你最终确认";
+            return "模型同意 "+p.Approved+" / "+p.Need+(p.Candidate==null?" · 仅静态复核 · 未验证":"")+
+                (C.State.CandidateStrict&&C.CandidateBlock(p)!=""?" · 严格模式暂不能写入":" · 等你确认写入");
         }
         void InsertMention(string who) {
             if(!LoadedProject)return;
@@ -214,12 +231,20 @@ namespace PairDesk {
         void DrawRecipients(){
             if(!LoadedProject)return;
             List<Agent> recipients;
-            try{recipients=C.Recipients(Input.Text);}catch{recipients=new List<Agent>();}
+            string note="",error="";
+            try{recipients=C.Route(Input.Text,out note);}catch(UserError ex){recipients=new List<Agent>();error=ex.Message;}
             string caption=recipients.Count==1?recipients[0].Name:recipients.Count>1?recipients.Count+" 位助手":"选成员";
-            string tip=recipients.Count>0?String.Join(" → ",recipients.Select(x=>x.Name+" · "+x.Provider)):"请添加助手";
+            DrawModelShortcut(recipients);
+            string tip=recipients.Count>0?String.Join(" → ",recipients.Select(x=>x.Name+" · "+ModelLabel(x))):"请添加助手";
+            if(note.Length>0)tip+="\n"+note;
+            if(error.Length>0)tip=error;
             Audience.Content=Ui.Row(Ui.T(Util.Clip(caption,12),12,Ui.Muted).Space(0,0,5),Ui.Glyph("\uE70D",10,Ui.Faint));Audience.ToolTip=tip;
             Audience.MaxWidth=MainArea.ActualWidth>0&&MainArea.ActualWidth<590?83:155;
             int calls=recipients.Count;
+            if(C.Busy){
+                FooterHint.Text="停止只影响本群  ·  当前有 "+C.ActiveCount+" 个群在运行";
+                FooterHint.ToolTip="切换群聊后仍会继续运行。";return;
+            }
             if(C.Active.Mode==Discussion.Mode){
                 ShowDiscussionBudget(recipients,tip);
                 return;
@@ -227,13 +252,14 @@ namespace PairDesk {
             FooterHint.Text=C.Active.Mode==2?"一人拟改  ·  其他人复核  ·  确认后才写入":
               "本轮最多 "+calls+" 次回复  ·  "+(C.Active.Mode==1?"只读评审":"只读群聊")+"  ·  "+(C.Settings.EnterSend?"Enter 发送，Shift + Enter 换行":"Ctrl + Enter 发送");
             FooterHint.ToolTip=tip;
+            if(error.Length>0)FooterHint.Text=error;
         }
         void DrawComposer() {
             var r=C.Active;
             ModeButton.Content=Ui.Row(Ui.Glyph(r.Mode==0?"\uE8F2":r.Mode==1?"\uE9D5":r.Mode==Discussion.Mode?"\uE716":"\uE70F",14,Ui.Blue).Space(0,0,6),Ui.T(Clients.Modes[r.Mode],12.5,Ui.Blue,true),Ui.Glyph("\uE70D",10,Ui.Blue).Space(6));
             ModeButton.Background=Ui.B(Ui.Light);ModeButton.ToolTip="工作模式";
             LevelButton.Content=Ui.Row(Ui.Glyph("\uE9D9",13,Ui.Muted).Space(0,0,6),Ui.T(Clients.Levels[r.Level],12.5,Ui.Muted),Ui.Glyph("\uE70D",10,Ui.Faint).Space(6));
-            LevelButton.ToolTip=LevelHelp(r.Level);
+            LevelButton.ToolTip="调用档位  ·  "+LevelHelp(r.Level)+"\n更换型号请点击「模型」或按 Ctrl+L。";
             InputHint.Text=r.Mode==2?"说明要怎么改，@ 一位成员来拟改…":r.Mode==Discussion.Mode?"说说要讨论的问题，或 @ 两位以上成员…":"发消息，输入 @ 指定助手…";
             InputHint.FontSize=Input.FontSize=C.Settings.Size;
             ChipList.Children.Clear();
@@ -268,7 +294,7 @@ namespace PairDesk {
         void ChooseLevel(){
             if(!LoadedProject)return;
             Choices("工作档位",Clients.Levels,Enumerable.Range(0,3).Select(LevelHelp).ToArray(),C.Active.Level,
-                i=>{C.Active.Level=i;C.Save();DrawComposer();},"档位调整上下文、回答详略和 API 输出上限。每位成员每轮最多调用一次。CLI 的实际输出限制由客户端控制。");
+                i=>{C.Active.Level=i;C.Save();DrawComposer();},"档位调整上下文、回答详略和 API 输出上限。更换模型请点输入框下的「模型」或按 Ctrl+L。CLI 输出限制由客户端控制。");
         }
         void Choices(string title,string[] opts,string[] sub,int selected,Action<int> choose,string hint=""){
             var d=new Sheet(this,title,510,hint==""?Math.Max(380,165+opts.Length*76):436);
@@ -277,7 +303,7 @@ namespace PairDesk {
                 var row=Ui.G("*,a");
                 row.Put(Ui.Col(Ui.T(opts[i],14,i==selected?Ui.Blue:Ui.Ink,true),Ui.T(sub[i],12,Ui.Muted,false,true).Space(0,4)));
                 if(i==selected)row.Put(Ui.Glyph("\uE73E",16,Ui.Blue),1);
-                var btn=Ui.Btn(row,()=>{d.Close();choose(index);},i==selected?Ui.Light:"",Ui.Ink,i==selected?"#D2DFFF":Ui.Line).Padded(14,10);
+                var btn=Ui.Btn(row,()=>{d.Close();choose(index);},i==selected?Ui.Light:"",Ui.Ink,i==selected?Ui.Line:Ui.Line).Padded(14,10);
                 btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;d.Body.Children.Add(btn.Space(0,0,0,9));
             }
             if(hint!="")d.Body.Children.Add(Ui.T(hint,12,Ui.Muted,false,true).Space(2,4));
@@ -297,7 +323,9 @@ namespace PairDesk {
         internal void DeliveryPreview(){
             if(!LoadedProject||C.Busy){Notify("请先选择工作区，并等当前回复结束。");return;}
             var group=C.Active;
-            var list=C.Recipients(Input.Text);
+            string permNote;
+            List<Agent> list;
+            try{list=C.Route(Input.Text,out permNote);}catch(UserError ex){Notify(ex.Message);return;}
             var d=new Sheet(this,"发送预览",630,676);
             int level=group.Level;
             var hist=Clients.Recent(group,level);
@@ -306,10 +334,12 @@ namespace PairDesk {
             int maxCalls=list.Count*cycles;
             string summary=Clients.Modes[group.Mode]+"   ·   "+Clients.Levels[level]+"   ·   最多 "+maxCalls+" 次调用";
             d.Body.Children.Add(Ui.T(summary,15,Ui.Ink,true).Space(0,0,0,10));
+            if(permNote!="")d.Body.Children.Add(Ui.T(permNote,12,Ui.Blue,false,true).Space(0,0,0,8));
             if(debate)d.Body.Children.Add(Ui.T(cycles==0?"参与人数或调用预算不够一轮，无法发送。":
                 "最多 "+cycles+" 轮，每位成员每轮调用一次。所有复核者对照同一版方案，上一轮反馈会随修订请求发送。",12,cycles==0?Ui.Red:Ui.Muted,false,true).Space(0,0,0,12));
             foreach(var a in list){
-                string role=debate?(a==list[0]?"主笔":"独立复核"):group.Mode==2?(a==list[0]?"拟改":"复核"):"接话";
+                string role=debate?(a==list[0]?"主笔":"独立复核"):group.Mode==2?(a==list[0]?"拟改":"独立复核"):group.Mode==1?"独立评审":"接话";
+                if(group.Mode==2&&a.FinalApprover)role="终审";
                 string model=String.IsNullOrEmpty(a.Model)?"默认模型":a.Model;
                 string dest=a.Cli?"本机客户端":Clients.Address(a).Host;
                 var line=Ui.G("a,*,a");line.Put(Ui.Avatar(a.Name,a.Color,34));
@@ -320,11 +350,16 @@ namespace PairDesk {
             d.Body.Children.Add(Ui.T("消息与材料",14,Ui.Ink,true).Space(0,12,0,7));
             d.Body.Children.Add(Ui.T("当前输入 "+Input.Text.Trim().Length+" 字 · 最近 "+hist.Count+" 条本群消息摘录 · "+(group.QuoteId.Length>0?"1 条引用":"无引用")+" · "+C.Files.Count+" 份附件",13,Ui.Muted,false,true).Space(0,0,0,5));
             foreach(var f in C.Files)d.Body.Children.Add(Ui.T(f.Path+"   第 "+f.First+"–"+f.Last+" 行   "+f.Text.Length+" 字符",12,Ui.Blue,false,true).Space(0,3));
+            foreach(var boardItem in C.SharedBoard())
+                d.Body.Children.Add(Ui.T("共享黑板  ·  "+boardItem.title+"  /  "+boardItem.content.Length+" 字",12,Ui.Blue,false,true).Space(0,4));
             if(C.State.UseMemory)foreach(var n in C.State.Memory.Where(n=>n.Enabled))
                 d.Body.Children.Add(Ui.T("项目记忆  ·  "+n.Title+"  /  "+n.Body.Length+" 字",12,Ui.Blue,false,true).Space(0,4));
             var quote=group.Messages.FirstOrDefault(m=>m.Id==group.QuoteId);
             if(quote!=null)d.Body.Children.Add(Ui.T("引用  ·  "+Util.Compact(Controller.Quotation(group,quote),250),12,Ui.Muted,false,true).Space(0,6));
-            d.Body.Children.Add(Ui.T("会向上述成员提供当前问题、角色指令、列出的近期上下文、附件和引用。"+(debate?"每轮会重新发送所选材料，纪要由本机整理。":"后发言的成员还会看到前面成员在本轮的答复。")+"导入历史默认排除，手动引用除外。",12,Ui.Muted,false,true).Space(0,12));
+            string peers=debate?"每轮会重新发送所选材料，复核者只能看到本轮候选和上轮反馈。":
+                group.Mode==0?"后发言的成员还会看到前面成员在本轮的答复。":
+                group.Mode==1?"各位评审互相看不到本轮的答复。":"复核者将收到同一份候选差异，互相看不到本轮意见。";
+            d.Body.Children.Add(Ui.T("会向上述成员提供当前问题、角色指令、列出的近期上下文、附件和引用。"+peers+"导入历史默认排除，手动引用除外。",12,Ui.Muted,false,true).Space(0,12));
             d.Body.Children.Add(Ui.T("本页不请求模型。输出上限不包含输入费用，也不是总费用估计。",12,Ui.Green,false,true).Space(0,10));
             d.AddAction("返回编辑",d.Close,true);d.ShowDialog();
         }
@@ -347,6 +382,7 @@ namespace PairDesk {
             filter.TextChanged+=(s,e)=>draw();draw();d.AddAction("关闭",d.Close);d.Loaded+=(s,e)=>filter.Focus();d.ShowDialog();
         }
         void JumpTo(Message item) {
+            if(!ChatVisible)SwitchRoom(C.Active.Id);
             PageLimit=Math.Max(PageLimit,C.Active.Messages.Count-C.Active.Messages.IndexOf(item)+2);
             ExpandedMessages.Add(item.Id);DrawMessages(false);
             Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(()=>{

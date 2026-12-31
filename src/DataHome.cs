@@ -12,7 +12,8 @@ namespace PairDesk {
         }
         public static string Resolve(string baseDir) {
             baseDir = Path.GetFullPath(baseDir);
-            string env = Environment.GetEnvironmentVariable("PAIRDEDSK_DATA_DIR");
+            string env = Environment.GetEnvironmentVariable("PAIRDESK_DATA_DIR");
+            if (String.IsNullOrWhiteSpace(env)) env = Environment.GetEnvironmentVariable("PAIRDEDSK_DATA_DIR");
             if (!String.IsNullOrWhiteSpace(env)) return Path.GetFullPath(env);
             if (File.Exists(Path.Combine(baseDir, "PairDesk.portable"))) return LegacyDir(baseDir);
             string target = DefaultDir();

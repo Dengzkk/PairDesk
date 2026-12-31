@@ -10,7 +10,7 @@ namespace PairDesk {
         async void RunAction(Func<Task> action){
             try{await action();}
             catch(Exception ex){Notify(Util.Message(ex));}
-            finally{DrawProgress();if(CloseAfterStop&&!C.Busy)Close();}
+            finally{DrawProgress();if(CloseAfterStop&&!C.AnyBusy&&IsVisible)Close();}
         }
         bool TeamAvailable(){
             if(!LoadedProject||Switching){Notify("请等群聊加载完成。");return false;}
@@ -18,6 +18,7 @@ namespace PairDesk {
             return true;
         }
         void ShowTasks(){
+            if(ReviewVisible||DeskVisible)SwitchRoom(C.Active.Id);
             ShowRight=true;Tab=3;ArrangePanels();DrawTray();
         }
         internal void TaskCenter(){TaskCenter(null);}
@@ -54,9 +55,10 @@ namespace PairDesk {
                 try{
                     string text=goal.Text.Trim();Util.Require(text.Length>0,"请输入要拆分的目标。");Util.CheckShare(text);
                     var a=members[leader.SelectedIndex];a.Validate(true);
+                    var origin=C.Active;
                     d.Close();ShowTasks();RunAction(async()=>{
-                        try{await C.PlanJob(text,a.Id);draftGoal=draftGoalRoom="";DrawTray();Notify("已拆分，请核对右侧分工再执行。");}
-                        catch(Exception ex){draftGoal=text;draftGoalRoom=C.Active.Id;Notify(Util.Message(ex));}
+                        try{await C.PlanJob(text,a.Id);C.RoomState(origin).TaskDraft="";if(C.Active==origin){DrawTray();Notify("已拆分，请核对右侧分工再执行。");}}
+                        catch(Exception ex){C.RoomState(origin).TaskDraft=text;Notify(origin.Title+" · "+Util.Message(ex));}
                     });
                 }catch(Exception ex){d.Fail(Util.Message(ex));}
             },true);
@@ -65,10 +67,9 @@ namespace PairDesk {
                 goal.Text=plan.Text+"\n验收方法\n"+plan.Checks;
                 int index=members.FindIndex(a=>a.Id==plan.AgentId);
                 if(index>=0)leader.SelectedIndex=index;
-            }else if(draftGoalRoom==C.Active.Id)goal.Text=draftGoal;
+            }else goal.Text=C.RoomState(C.Active).TaskDraft;
             d.Loaded+=(s,e)=>goal.Focus();d.ShowDialog();
         }
-        string draftGoal="",draftGoalRoom="";
         void ScrollJob(TeamJob job){
             Dispatcher.BeginInvoke(new Action(()=>{
                 var element=FileItems.Children.OfType<FrameworkElement>().FirstOrDefault(e=>e.Uid==job.Id);
@@ -95,8 +96,8 @@ namespace PairDesk {
                 title.Put(Ui.T(Util.Compact(job.Goal,130),14,Ui.Ink,true,true).Space(0,0,7));
                 title.Put(Ui.T(complete+" / "+job.Items.Count,12,Ui.Blue,true),1);
                 FileItems.Children.Add(title.Space(4,3,5,6));
-                var progress=Ui.G();progress.Height=5;progress.Background=Ui.B("#E7EDF8");
-                var bar=Ui.Box(null,complete==job.Items.Count?"#2AA88C":Ui.Accent,3);
+                var progress=Ui.G();progress.Height=5;progress.Background=Ui.B(Ui.Light);
+                var bar=Ui.Box(null,complete==job.Items.Count?Ui.Ink:Ui.Accent,3);
                 bar.HorizontalAlignment=HorizontalAlignment.Left;
                 progress.SizeChanged+=(s,e)=>bar.Width=progress.ActualWidth*complete/Math.Max(1,job.Items.Count);
                 progress.Put(bar);FileItems.Children.Add(progress.Space(3,2,5,10));
@@ -154,6 +155,7 @@ namespace PairDesk {
         internal void MemoryCenter(){MemoryCenter(null);}
         void MemoryCenter(Message decision){
             if(!TeamAvailable())return;
+            if(C.AnyBusy){Notify("后台群聊仍在运行，请等完成后调整共享记忆。");return;}
             var state=C.State;
             var d=new Sheet(this,"项目记忆",640,745);
             var share=new CheckBox{Content="向当前工作区各群的参与助手发送已启用的记忆",IsChecked=state.UseMemory,Name="ShareMemory"};
@@ -209,13 +211,20 @@ namespace PairDesk {
             string text=entries.Count+" 次调用  ·  "+tokens.ToString("N0")+" tokens";
             foreach(var group in entries.Where(e=>e.Cost.HasValue).GroupBy(e=>e.Currency))
                 text+="  ·  ≈ "+group.Sum(e=>e.Cost.Value).ToString("0.########")+" "+group.Key;
-            int unpriced=entries.Count(e=>!e.Cost.HasValue);
+            int subscriptions=entries.Count(e=>e.Subscription);
+            if(subscriptions>0)text+="  ·  "+subscriptions+" 次使用订阅额度";
+            int unpriced=entries.Count(e=>!e.Subscription&&!e.Cost.HasValue);
             if(unpriced>0)text+="  ·  "+unpriced+" 次未估价";
             return text;
         }
         internal void UsageCenter(){
             if(!LoadedProject||Switching)return;
             var d=new Sheet(this,"用量与费用",690,715);
+            var daily=Ui.Col(Ui.T("今日 API 预算  ·  所有工作区",13,Ui.Ink,true),
+                Ui.T(DayStatus("CNY"),12.5,Ui.Blue,false,true).Space(0,6),
+                Ui.T(DayStatus("USD"),12.5,Ui.Blue,false,true).Space(0,4),
+                Ui.T("包括已配置单价的连接测试。预留含进行中和未返回完整用量的调用，不等于账单。",11.5,Ui.Muted,false,true).Space(0,6));
+            d.Body.Children.Add(Ui.Box(daily,Ui.Surface,10,Ui.M(13,11,13,11)).Space(0,0,0,12));
             var filter=Ui.Options(new[]{"当前工作区","当前群聊","今天 · 当前工作区","近 7 天 · 当前工作区"});
             var results=Ui.Col();
             d.Body.Children.Add(filter.Space(0,0,0,14));d.Body.Children.Add(results);
@@ -237,7 +246,7 @@ namespace PairDesk {
                     results.Children.Add(Ui.Box(row,Ui.White,10,Ui.M(12,12,12,12),Ui.Line).Space(0,0,0,9));
                 }
                 results.Children.Add(Ui.T("按调用当时配置的每百万 tokens 输入和输出单价估算。缓存、折扣、套餐和缺少明细的请求可能造成偏差。不同币种分列，实际费用以服务商账单为准。",12,Ui.Muted,false,true).Space(0,6));
-                results.Children.Add(Ui.T("从本版本开始统计当前工作区最近 10,000 次群聊、讨论和任务调用。用量只合计已返回的数字，不含单独的连接测试。",12,Ui.Muted,false,true).Space(0,7));
+                results.Children.Add(Ui.T("统计当前工作区最近 10,000 次群聊、讨论、任务和 Git 审查调用。用量只合计已返回的数字，不含单独的连接测试。",12,Ui.Muted,false,true).Space(0,7));
             };
             filter.SelectionChanged+=(s,e)=>draw();draw();d.AddAction("关闭",d.Close,true);d.ShowDialog();
         }

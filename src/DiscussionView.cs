@@ -8,7 +8,7 @@ using System.Windows.Threading;
 namespace PairDesk {
     public partial class MainWindow {
         readonly HashSet<string> OpenDiscussions=new HashSet<string>();
-        const string Amber="#995717",Warm="#FFF4E2",Mint="#E6F7F0";
+        const string Amber=Ui.Warning,Warm=Ui.Light,Mint=Ui.Light;
 
         void ShowDiscussionBudget(List<Agent> team,string tip){
             var room=C.Active;
@@ -29,7 +29,8 @@ namespace PairDesk {
             if(!LoadedProject||Switching||C.Busy)return;
             var room=C.Active;
             List<Agent> team;
-            try{team=C.Recipients(Input.Text);}catch(UserError ex){Notify(ex.Message);return;}
+            string routing;
+            try{team=C.Route(Input.Text,out routing,Discussion.Mode);}catch(UserError ex){Notify(ex.Message);return;}
             var dialog=new Sheet(this,"自主讨论",572,586);
             var body=dialog.Body;
             body.Children.Add(Ui.T("先提案，再独立复核",16,Ui.Ink,true));
@@ -45,7 +46,7 @@ namespace PairDesk {
             }
             if(team.Count==0)members.Children.Add(Ui.T("请先在群设置中添加助手。",13,Ui.Muted));
             body.Children.Add(Ui.Box(members,Ui.Surface,10,Ui.M(14,11,14,11)));
-            body.Children.Add(Ui.T("按群内顺序发言。也可在输入框 @ 两位以上助手，第一位担任主笔。",12,Ui.Muted,false,true).Space(0,7,0,17));
+            body.Children.Add(Ui.T("按顺序选择首位有提案权的助手作为主笔，其余有复核权的成员独立评审。",12,Ui.Muted,false,true).Space(0,7,0,17));
             var choices=Ui.G("*,16,*");
             var rounds=Ui.Options(Enumerable.Range(1,Discussion.MaxRounds).Select(x=>x+" 轮"),room.DiscussionRounds-1);
             var budget=Ui.Options(Enumerable.Range(2,Discussion.MaxCalls-1).Select(x=>x+" 次"),room.DiscussionBudget-2);
@@ -168,7 +169,7 @@ namespace PairDesk {
                     }
                 }
             }
-            var card=Ui.Box(panel,Ui.White,14,Ui.M(18,16,18,15),"#DCE5F1").Space(0,0,4,20);
+            var card=Ui.Box(panel,Ui.White,14,Ui.M(18,16,18,15),Ui.Line).Space(0,0,4,20);
             card.Uid=report.Id;
             return card;
         }

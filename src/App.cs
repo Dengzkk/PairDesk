@@ -11,8 +11,8 @@ using System.Reflection;
 using System.Threading.Tasks;
 
 [assembly: AssemblyTitle("PairDesk")]
-[assembly: AssemblyDescription("Windows desktop team conversations and reviewed changes")]
-[assembly: AssemblyVersion("0.5.1.0")]
+[assembly: AssemblyDescription("Windows desktop project tasks and reviewed changes")]
+[assembly: AssemblyVersion("0.10.0.0")]
 [assembly: AssemblyCompany("PairDesk")]
 namespace PairDesk {
     public static class Program {

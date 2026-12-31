@@ -20,37 +20,29 @@ using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 
 namespace PairDesk {
-    public static class Ui {
-        public const string Ink="#1C2A42", Muted="#6B7A93",Faint="#8B99AE", Accent="#4268DE", Blue="#315BCF",Light="#EBF1FF", Line="#E3E8F1",Surface="#F6F8FC",White="#FFFFFF",Nav="#18243D",Green="#14836D",Red="#BA4052";
+    public static partial class Ui {
+        public const string Ink="Ink",Muted="Muted",Faint="Faint",Accent="Accent",OnAccent="OnAccent",Blue="ActionText",
+            Light="Selected",Line="Divider",Surface="Surface",White="Canvas",Nav="Navigation",Green="Success",Red="Problem",
+            Warning="Warning",Removed="Removed",Added="Added",Focus="Focus",Edge="Edge";
         public static readonly FontFamily MainFont=new FontFamily("Microsoft YaHei UI, Segoe UI"), Mono=new FontFamily("Consolas, Microsoft YaHei UI");
         static Dictionary<string,Brush> cache=new Dictionary<string,Brush>();
-        static Dictionary<string,string[]> colors=new Dictionary<string,string[]> {
-          {"blue",new[]{"#DDE9FF","#3867DA"}},{"clay",new[]{"#FCE7D9","#D27047"}},{"teal",new[]{"#CDF2EB","#168678"}},
-          {"purple",new[]{"#EDE4FF","#7957C6"}},{"rose",new[]{"#FDE2EC","#C24F82"}},{"gold",new[]{"#FFEDCA","#B07820"}},
-          {"sky",new[]{"#D7EFFF","#2878B3"}},{"leaf",new[]{"#DBF0D6","#457C41"}},{"user",new[]{"#D7F2E7","#2D856D"}}
-        };
         public static void Resources() {
-            using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("PairDesk.Theme")){
-                Application.Current.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(stream));
-            }
+            LoadStyles();
         }
         public static Brush B(string hex) {
             if(String.IsNullOrEmpty(hex))return Brushes.Transparent;
-            if(!cache.ContainsKey(hex)) {var b=(SolidColorBrush)new BrushConverter().ConvertFromString(hex);b.Freeze();cache.Add(hex,b);}
+            if(!cache.ContainsKey(hex))cache.Add(hex,new SolidColorBrush(PaletteColor(hex)));
             return cache[hex];
-        }
-        public static string Tone(string name,bool dark=false) {
-            string[] pair;return colors.TryGetValue(name??"",out pair)?pair[dark?1:0]:colors["blue"][dark?1:0];
         }
         public static Thickness M(double l=0,double t=0,double r=0,double b=0){return new Thickness(l,t,r,b);}
         public static TextBlock T(string value,double size=14,string color=Ink,bool strong=false,bool wrap=false){
-            return new TextBlock{Text=value??"",FontSize=size,Foreground=B(color),FontFamily=MainFont,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
+            return new TextBlock{Text=value??"",FontSize=size,Foreground=TextBrush(color),FontFamily=MainFont,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
                 VerticalAlignment=VerticalAlignment.Center,TextWrapping=wrap?TextWrapping.Wrap:TextWrapping.NoWrap,TextTrimming=wrap?TextTrimming.None:TextTrimming.CharacterEllipsis,
                 LineHeight=wrap?Math.Ceiling(size*1.62):Double.NaN};
         }
         public static TextBlock Glyph(string value,double size=16,string color=Muted){
             if(value=="\uE8B7")value="\uE8DA";
-            return new TextBlock{Text=value,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=size,Foreground=B(color),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
+            return new TextBlock{Text=value,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=size,Foreground=TextBrush(color),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         }
         public static Border Box(UIElement child,string color="",double radius=0,Thickness? pad=null,string border="") {
             return new Border{Child=child,CornerRadius=new CornerRadius(radius),Background=B(color),Padding=pad??new Thickness(0),
@@ -80,7 +72,8 @@ namespace PairDesk {
             Grid.SetColumn(el,c);Grid.SetRow(el,r);Grid.SetColumnSpan(el,cs);Grid.SetRowSpan(el,rs);g.Children.Add(el);return el;
         }
         public static Button Btn(object content,Action action=null,string bg="",string fg=Muted,string border="",string hint="") {
-            var b=new Button{Content=content,Foreground=B(fg),Background=B(bg),BorderBrush=B(border),MinHeight=31};
+            var b=new Button{Content=content,Foreground=TextBrush(fg),Background=B(bg),BorderBrush=B(border),MinHeight=31};
+            if(content is string&&!String.IsNullOrWhiteSpace((string)content))AutomationProperties.SetName(b,(string)content);
             if(!String.IsNullOrEmpty(hint)) {b.ToolTip=hint;AutomationProperties.SetName(b,hint);}
             if(action!=null)b.Click+=(s,e)=>{try{action();}catch(Exception ex){Warn(Util.Message(ex));}};
             return b;
@@ -119,42 +112,19 @@ namespace PairDesk {
             return new Ellipse{Width=size,Height=size,Fill=B(color),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         }
         public static FrameworkElement Avatar(string name,string color,double size=40) {
-            string dark=Tone(color,true),light=Tone(color);
-            var c=new Canvas{Width=48,Height=48};
-            Action<FrameworkElement,double,double> add=(el,x,y)=>{Canvas.SetLeft(el,x);Canvas.SetTop(el,y);c.Children.Add(el);};
-            Func<double,double,double,string,Border> rect=(w,h,r,fill)=>new Border{Width=w,Height=h,Background=B(fill),CornerRadius=new CornerRadius(r)};
-            add(rect(48,48,15,light),0,0);
-            if(name=="Codex") {
-                add(rect(3,9,2,dark),22.5,8);add(rect(6,6,3,dark),21,5.5);
-                add(rect(38,11,4,"#6992EC"),5,20);add(rect(32,25,10,dark),8,13);
-                add(rect(24,15,6,White),12,17);add(rect(3.7,7,2,dark),17,21);add(rect(3.7,7,2,dark),27.5,21);
-                add(rect(6,1.8,1,"#B0D2FF"),21,34);
-            }else if(name=="Claude"){
-                add(rect(26,20,2,dark),11,13);add(rect(39,7,1,dark),4.5,20);
-                for(int i=0;i<4;i++)add(rect(4,7,1,dark),12+i*6.8,30);
-                add(rect(3,6,1,"#4D2E24"),16,19);add(rect(3,6,1,"#4D2E24"),29,19);
-            }else if(name=="DeepSeek"){
-                var p=new System.Windows.Shapes.Path{Data=Geometry.Parse("M6,18 C14,13 24,15 30,24 C32,20 33,17 33,13 C37,14 39,17 39,20 L44,19 C42,26 39,28 35,28 C29,41 12,36 8,25 L4,25 L9,22 Z"),Fill=B(dark)};
-                add(p,0,0);add(rect(3.5,3.5,2,White),14,20);
-                add(rect(3,5,2,dark),19,8);add(rect(3,6,2,dark),24,6);
-            }else if(color=="user"){
-                add(rect(31,13,6,"#418F7B"),8.5,34);add(rect(10,10,4,"#E0A178"),19,28);
-                add(rect(27,25,11,"#FFD6AF"),10.5,9);add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M10,22 C6,12 12,7 16,7 C26,0 41,8 37,22 L33,15 C26,17 20,14 18,12 C16,18 10,17 10,22"),Fill=B("#284C50")},0,0);
-                add(rect(3,4,2,"#28434C"),16,20);add(rect(3,4,2,"#28434C"),29,20);
-                add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M21,27 Q24,30 27,27"),Stroke=B("#B05D44"),StrokeThickness=1.6},0,0);
-            }else{
-                string init=String.IsNullOrWhiteSpace(name)?"AI":System.Globalization.StringInfo.GetNextTextElement(name).ToUpperInvariant();
-                var t=T(init,22,dark,true);t.TextAlignment=TextAlignment.Center;t.Width=48;add(t,0,8);
-            }
-            return new Viewbox{Child=c,Width=size,Height=size,Stretch=Stretch.Uniform,VerticalAlignment=VerticalAlignment.Center};
+            string initial=String.IsNullOrWhiteSpace(name)?"A":System.Globalization.StringInfo.GetNextTextElement(name).ToUpperInvariant();
+            var text=T(initial,Math.Max(11,size*.42),Ink,true);
+            text.HorizontalAlignment=HorizontalAlignment.Center;
+            var mark=Box(text,Light,Math.Round(size*.28));mark.Width=mark.Height=size;
+            mark.VerticalAlignment=VerticalAlignment.Center;return mark;
         }
         public static FrameworkElement Mark(double size=34) {
-            var image=new Image{Width=size,Height=size,Stretch=Stretch.Uniform};
-            try{var icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-                using(icon){image.Source=Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());}
-                RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
-            }catch{return Avatar("P","blue",size);}
-            return image;
+            var art=new Canvas{Width=32,Height=32};
+            var first=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 4,21 L4,6 Q4,3 7,3 L19,3 Q22,3 22,6 L22,16 Q22,19 19,19 L10,19 L4,24 Z"),Fill=B(Ink)};
+            var other=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 10,13 Q10,10 13,10 L26,10 Q29,10 29,13 L29,28 L24,24 L13,24 Q10,24 10,21 Z"),Stroke=B(White),StrokeThickness=2,Fill=B(Ink),StrokeLineJoin=PenLineJoin.Round};
+            var check=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 15,17 L18,20 L24,14"),Stroke=B(White),StrokeThickness=1.9,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round};
+            art.Children.Add(first);art.Children.Add(other);art.Children.Add(check);
+            return new Viewbox{Child=art,Width=size,Height=size,Stretch=Stretch.Uniform,VerticalAlignment=VerticalAlignment.Center};
         }
         public static void EnabledHover(Button b,Brush hover,Brush normal) {
             b.MouseEnter+=(s,e)=>b.Background=hover;
@@ -186,13 +156,13 @@ namespace PairDesk {
                 bool header=!code&&Regex.IsMatch(line,@"^#{1,5}\s");
                 if(header)line=Regex.Replace(line,@"^#{1,5}\s+","");
                 if(!code)line=Regex.Replace(line,@"^\s*[-*]\s+","•  ");
-                if(code) {t.Inlines.Add(new Run(line){FontFamily=Mono,Foreground=B("#335789"),FontSize=size-1,Background=B("#F0F4F9")});continue;}
+                if(code) {t.Inlines.Add(new Run(line){FontFamily=Mono,Foreground=B(Ui.Ink),FontSize=size-1,Background=B(Ui.Surface)});continue;}
                 foreach(string seg in Regex.Split(line,@"(\*\*[^*]+\*\*|\x60[^\x60]+\x60|@[\p{L}\p{N}_-]+)")){
                     if(seg.Length==0)continue;
                     var run=new Run(seg);
                     if(seg.StartsWith("**")&&seg.EndsWith("**")&&seg.Length>4){run.Text=seg.Substring(2,seg.Length-4);run.FontWeight=FontWeights.SemiBold;}
                     if(seg.StartsWith("@")){run.Foreground=B(Blue);run.FontWeight=FontWeights.SemiBold;}
-                    if(seg.StartsWith("\x60")&&seg.EndsWith("\x60")&&seg.Length>=2){run.Text=" "+seg.Substring(1,seg.Length-2)+" ";run.FontFamily=Mono;run.Background=B("#EEF3FB");run.Foreground=B("#355681");}
+                    if(seg.StartsWith("\x60")&&seg.EndsWith("\x60")&&seg.Length>=2){run.Text=" "+seg.Substring(1,seg.Length-2)+" ";run.FontFamily=Mono;run.Background=B(Ui.Light);run.Foreground=B(Ui.Ink);}
                     if(header)run.FontWeight=FontWeights.SemiBold;
                     t.Inlines.Add(run);
                 }
@@ -209,7 +179,7 @@ namespace PairDesk {
             WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;
             Width=Math.Min(width,SystemParameters.WorkArea.Width-28);Height=Math.Min(height,SystemParameters.WorkArea.Height-32);
             FontFamily=Ui.MainFont;Background=Ui.B(Ui.White);
-            Layout=Ui.G("*","60,*,a,a");Content=Ui.Box(Layout,Ui.White,0,null,"#C9D4E6");
+            Layout=Ui.G("*","60,*,a,a");Content=Ui.Box(Layout,Ui.White,0,null,Ui.Edge);
             var band=Ui.G("*,a");
             band.Put(Ui.T(title,17,Ui.Ink,true).Space(22));band.Put(Ui.Icon("\uE711","关闭",Close).Space(0,0,14),1);
             band.MouseLeftButtonDown+=(s,e)=>{if(e.ButtonState==MouseButtonState.Pressed)DragMove();};
@@ -221,7 +191,7 @@ namespace PairDesk {
             PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape)Close();};
         }
         public Button AddAction(string name,Action fn,bool main=false) {
-            var b=main?Ui.Primary(name,fn):Ui.Btn(name,fn,"",Ui.Muted,Ui.Line).Padded(15,8);
+            var b=main?Ui.Primary(name,fn):Ui.Btn(name,fn,"",Ui.Muted,Ui.Line).Padded(15,8);b.MinHeight=36;
             Actions.Children.Add(b.Space(8));return b;
         }
         public void Fail(string value){Status.Text=value;Status.Margin=Ui.M(23,5,23,10);}

@@ -1,0 +1,625 @@
+PASS Objection triggers a second cycle with only the two named members
+PASS Review sees proposal and revision sees objection
+PASS Only the agreed revision appears in the final decision
+PASS Discussion is read-only and releases the busy state
+PASS One mention cannot silently add extra recipients
+PASS Not enough budget for one full cycle
+PASS Reject excessive round limits before sending
+PASS Reject excessive call limits before sending
+PASS Preflight leaves the draft and history untouched
+PASS Unanimous first cycle stops without another model call
+PASS Reviewers judge the same candidate without seeing each other's current vote
+PASS A single objection on the last round blocks consensus
+PASS No partial next cycle or agreement when the author has an outstanding issue
+PASS Persistent disagreement ends at the selected five rounds
+PASS Reviewer failure is counted, others can finish, no silent retry
+PASS Missing candidate skips reviewers without cost
+PASS Plain text approval is never treated as consensus
+PASS An explicit unresolved issue overrides a contradictory yes
+PASS A single fenced JSON result works
+PASS Duplicate vote keys cannot turn an objection into consensus
+PASS Last candidate and open points survive a failed revision
+PASS Live roster follows the current reviewer
+PASS Stop suppresses a late vote and all subsequent calls
+PASS Round details and per-room limits survive reopening
+PASS Restart labels interrupted work and never resumes paid calls
+PASS Selected source is sent to both participants without duplicating the source in discussion history
+PASS Cannot prepare a change before adoption
+PASS Local adoption survives restart
+PASS A changed file is not reattached and an unmentioned teammate stays excluded
+PASS Revoking adoption invalidates an already prepared change
+PASS Rejected handoff spends nothing and preserves the draft
+PASS Continue includes the original topic even when it has left recent history
+PASS Removing an original member stops handoff instead of substituting someone else
+PASS A report in a different room cannot be approved here
+PASS A report cannot cross room boundaries
+PASS New workspaces have independent project notes and task boards
+PASS One planner call creates assigned tasks awaiting dispatch
+PASS Planning shares member responsibilities without credentials or service addresses
+PASS Dispatch respects assignments and records partial progress
+PASS Retry just the failed assignment with earlier results and edited scope
+PASS Completed jobs cannot be silently executed twice
+PASS Completed work is immutable
+PASS Task results go back to chat without project writes
+PASS Assignments and output persist across restart
+PASS Planner cannot route work to an unknown member
+PASS Malformed planning never leaves a partial job
+PASS Stop leaves unstarted assignments queued for manual continuation
+PASS Tasks stay bound to the original group
+PASS A failed turn is available to recover
+PASS Likely credentials cannot be saved as memory
+PASS Project memory stays local until sharing is enabled
+PASS Enabled memory is included with a normal request
+PASS Disabled notes are not attached
+PASS Per-million token prices produce a per-agent cost snapshot
+PASS No price is invented for total-only usage or recomputed for old records
+PASS Every discussion call includes enabled notes and contributes to usage
+PASS Project notes and statistics do not leak across workspaces
+PASS Usage and memory survive a workspace round trip
+PASS Deleting a note removes it from future context
+PASS Provider usage keeps prompt and completion counts separate
+PASS Failed member retains a scoped retry with no saved payload
+PASS Retry across restart contacts only the failed agent with the original scoped context
+PASS Retry repairs the correct progress link
+PASS A resolved failure cannot be retried twice
+PASS Retry refuses to send a changed source
+PASS Stale retry does not consume a call
+PASS A failed review leaves the proposal blocked
+PASS Retry completes the missing review without regenerating other opinions
+PASS Recovered reviews do not bypass approval
+PASS A retried author creates a blocked proposal without hidden calls
+PASS Skipped reviewers can be requested individually
+PASS Only complete, manually requested reviews unblock the proposal
+PASS A recovered vote counts against budget and only updates the original candidate
+PASS An agreement cannot be resubmitted
+PASS Manual retries cannot exceed the original discussion cap
+PASS Collaboration accepts two independent editable selections
+PASS Reviewers see the proposed changes to every selected file in a single call
+PASS Multi-file write requires explicit approval
+PASS A locked second file rolls back the first write without losing the pending proposal
+PASS A stale last file blocks the entire change
+PASS Batch preflight preserves the first file and the external edit
+PASS Explicit approval applies all proposed files
+PASS Concurrent changes prevent a partial multi-file undo
+PASS Rejected multi-file undo preserves all unaffected files
+PASS Batch undo after restart restores original BOM, CRLF and LF bytes
+PASS Reject unselected, duplicate or mismatched batch entries before review
+PASS Reject unselected, duplicate or mismatched batch entries before review
+PASS Reject unselected, duplicate or mismatched batch entries before review
+PASS Local diff context outside the selected lines is never sent to reviewers
+PASS Changing project memory sharing blocks stale retries
+PASS Changing the destination blocks a stale retry before dispatch
+PASS Encoded sensitive data is rejected before forwarding, storage and rendering
+PASS Codex feature list parser keeps only real feature names
+PASS Codex options avoid unsupported CLI flags and disable only supported features and MCP servers
+PASS Startup feature rejection prunes only the offending feature flag
+PASS Older Codex config rejection removes only the web_search override
+PASS Network failures never trigger blind CLI retries
+PASS Reviewer verdict recognizes explicit first-line labels only
+PASS Review counts and verdict labels survive JSON persistence
+PASS Source names with token/auth/password remain readable while credential files stay blocked
+PASS Legacy LocalData migrates to per-user folder and renames source to backup
+PASS Already initialized user data is never overwritten by a second legacy folder
+PASS Registered user data directory cannot be opened as project
+PASS ChatOnly inside per-user data folder stays a Personal workspace
+PASS Subfolders of private data directory cannot be projects either
+PASS Domestic presets are appended without reordering existing provider indices
+PASS Preset URL 通义千问 resolves to OpenAI chat completions
+PASS Preset URL 智谱 GLM resolves to OpenAI chat completions
+PASS Preset URL Kimi resolves to OpenAI chat completions
+PASS Preset URL 火山方舟 resolves to OpenAI chat completions
+PASS Domestic preset allows custom Coding Plan base URL without locking
+PASS Code proposal streams live preview chunks just like review and chat
+PASS Streamed JSON proposal is assembled into a reviewable diff
+PASS Multi-line test command rejected
+PASS First proposal completes normal review before write
+PASS User confirmed write is applied before tests run
+PASS Failed post-write test is captured with exit code and output
+PASS Failing test output and exit code are fed back to the original proposer
+PASS Repair round generates a reviewed proposal rather than raw text
+PASS Repair proposal is NEVER auto-written to project files
+PASS VerifyWrite without AutoRepair runs tests without invoking any model
+PASS Manual repair button works when AutoRepair is off
+PASS Quoted command runs with exact exit code and RepairDepth 1 blocks automatic repair loops
+PASS Passing command produces a green passed test record
+PASS Board item starts at v1 with initial revision snapshot
+PASS Board update creates v2 and real line diff against v1
+PASS Board rollback generates a new version without rewriting intermediate history
+PASS Board rollback requires explicit confirmation flag
+PASS Enabled board items are serialized with version into model context payload
+PASS Disabling board item excludes it from outbound model context
+PASS Board refuses content containing API keys before it can enter shared context
+PASS Rejected secret board entry leaves board unchanged
+PASS Board and full version history persist across controller restart
+PASS Permission routing picks CanModify member as proposer even when listed second and skips non-reviewers
+PASS FinalApprover approve satisfies final gate
+PASS Approved proposal writes and records code change version number
+PASS FinalApprover rejection leaves proposal blocked even after all reviews answered
+PASS Decide refuses to write when FinalApprover has not approved
+PASS Blocked final approval leaves files and version history untouched
+PASS Mode 2 with no CanModify member errors before any model call
+PASS Token budget halts a multi-member run mid-flight without invoking remaining agents
+PASS Discussion automatically promotes CanPropose member to lead and excludes reviewer-only member from lead role
+PASS Incremental dirty-rect GIF encodes with correct offsets and frame compositing
+PASS Codex ignore-user-config mode uses native isolation and skips mcp -c overrides
+PASS Board history shows title-only changes in the diff
+PASS Restoring a board snapshot retains intervening versions and current sharing preference
+PASS A category-only edit receives a new version
+PASS Legacy snapshots without titles restore only available data
+PASS An active room refuses an overlapping second request
+PASS Switching away from a running room leaves the next room usable
+PASS Parallel rooms get separate file selections and history
+PASS Stopping a room only cancels that room
+PASS Workspace switch is blocked while another room is running
+PASS A background reply stays in its originating room
+PASS Usage and cancellation stay attributed to the correct room
+PASS Unsent attachments follow the selected room
+PASS Parallel room cap rejects excess work before dispatch
+PASS Shared board cannot change under a background reviewer
+PASS A background multi-step discussion keeps its original team and provider
+PASS Stop all drains remaining work and marks background results unread
+PASS Opening a completed background room clears its unread status
+PASS Mentioning two non-final members cannot bypass a required final reviewer
+PASS Invalid reviewer combination neither sends nor consumes the selected file
+PASS Retrying an author preserves the final approval requirement
+PASS A rejected final verdict after an author retry prevents the write
+PASS Final approval failure leaves the file unchanged
+PASS Workspace batch API independently enforces the blocked final decision
+PASS A new shared board entry invalidates a stale retry
+PASS A blocked retry does not spend a call
+PASS Review-only mode excludes members lacking review permission
+PASS Discussion preview routes the first eligible proposer before review-only colleagues
+PASS Project search excludes private data roots and migrated profile backups even when their parent is selected
+PASS Opening a migrated profile directly is refused
+PASS Local multi-keyword search returns the exact matching Chinese line
+PASS Code-only search ignores case and never auto-attaches results
+PASS Document filter excludes source code
+PASS A filename hit returns one result even when text does not contain that name
+PASS A modified file cannot be attached through a stale search result
+PASS Explicit attach from search selects local lines without model traffic
+PASS Applying a reviewer template changes role and rights only
+PASS Template preview never mutates the saved assistant
+PASS Custom templates exclude provider addresses and credentials
+PASS Custom role titles must be unique
+PASS Built-in templates cannot be shadowed
+PASS Custom role templates survive restart
+PASS Removing a custom template leaves live members untouched
+PASS Settings offer separate opt-in CNY and USD daily ceilings
+PASS Full per-call output allowance is held before contacting the service
+PASS Concurrent rooms cannot both spend the remaining daily allowance
+PASS Reported input and output settle the estimate and release surplus
+PASS Missing usage retains the conservative reservation
+PASS Restart does not reset the daily cap
+PASS Day ledger covers all local workspaces
+PASS A zero USD cap pauses USD requests independently
+PASS An enabled limit requires complete prices before any request
+PASS An unconfigured currency cap does not invent usage prices
+PASS The ledger resets on a new local day
+PASS Conservative input allowance includes system and serialized context
+PASS Git checkpoints are an explicit per-workspace preference
+PASS Checkpoint storage is off until the owner opts in
+PASS Invalid branch names never reach Git
+PASS Local branch creation requires direct confirmation
+PASS Creating a branch preserves checked-out HEAD and staged work
+PASS Unconfirmed proposals create no recovery point
+PASS No snapshots are created before write consent
+PASS Unconfirmed proposals create no recovery point
+PASS No snapshots are created before write consent
+PASS Each write backs up only its selected file on the current branch
+PASS Checkpoints never modify the project's index or branch
+PASS Two local Git snapshots can be compared directly
+PASS Snapshot comparison shows the working copy
+PASS Recovery refuses to overwrite a later manual edit
+PASS Restoring a Git point requires consent
+PASS Local recovery survives restart and restores BOM and line endings byte-for-byte
+PASS A restored point cannot be replayed
+PASS Automatic repair only resends the updated selected lines
+PASS Test output with likely credentials is not logged, shared or included in a repair
+PASS A post-write manual edit prevents unapproved repair context from reaching an assistant
+PASS Feedback has fixed public issue form URLs and no user content
+PASS Unknown website actions are not launched
+PASS A newer stable release is recognized
+PASS Public release redirects identify a stable release without consuming REST quota
+PASS An unrelated repository cannot supply a new version
+PASS An unstable redirect cannot masquerade as a stable release
+PASS A private draft is never offered as an upgrade
+PASS A prerelease is not treated as stable
+PASS Negative rates are rejected
+PASS Ambiguous thousands separators are rejected
+PASS Free and unknown prices stay distinct
+PASS Legacy conversations, links, drafts and preferences survive the upgrade
+PASS An old profile gets safe defaults without a mandatory network request
+PASS Migrated workspace opens again with no data loss
+PASS A fresh workspace selects only ready assistants without deleting unconfigured profiles
+PASS Reopening never silently edits an existing roster
+PASS An unavailable explicitly selected member blocks sending instead of silently rerouting
+PASS Unavailable members cannot incur partial charges
+PASS Git review has actionable empty states outside a repository and without a project
+PASS A historical path cannot traverse outside the workspace
+PASS Windows alternate data streams are not valid review paths
+PASS Windows device names are excluded even on historical deleted paths
+PASS Cancelled Git preview cannot start a process or return stale data
+PASS Distant edits preserve old and new line numbers without sending thousands of unchanged lines
+PASS Git preview handles an unborn empty branch
+PASS Unborn staging compares to an empty tree without spurious terminal lines
+PASS A clean Git repository produces an empty, successful scan
+PASS Git review leaves index, HEAD, branch and worktree bytes intact and never executes repository filters or external diff tools
+PASS Staged and unstaged versions of the same Unicode and space-containing path stay isolated
+PASS Reviewed and working versions have separate fingerprints and exact attachment hashes
+PASS Rename metadata retains both paths and the correct post-rename line numbers
+PASS Deleted lines point to their old version and cannot become editable attachments
+PASS Untracked path starting with dashes stays separate and protected formats remain read-only
+PASS EOF newline changes have explicit evidence and correct line counts
+PASS Git attributes distinguish automatic CRLF conversion from an actual line-ending-only change
+PASS Unavailable or protected material is counted but not exposed: SecretNew.cs
+PASS Unavailable or protected material is counted but not exposed: SecretContext.cs
+PASS Unavailable or protected material is counted but not exposed: SecretOld.cs
+PASS Unavailable or protected material is counted but not exposed: .env
+PASS Unavailable or protected material is counted but not exposed: 原始.dat
+PASS Unavailable or protected material is counted but not exposed: byte.cs
+PASS Unavailable or protected material is counted but not exposed: 控制符.cs
+PASS Unavailable or protected material is counted but not exposed: 过长.cs
+PASS Unavailable or protected material is counted but not exposed: 大差异.cs
+PASS Unavailable or protected material is counted but not exposed: 编码.cs
+PASS Unavailable or protected material is counted but not exposed: LocalData/cache.cs
+PASS Unavailable or protected material is counted but not exposed: PrivateArea/cache.cs
+PASS Serializing snapshot metadata cannot persist source bodies or sensitive material
+PASS Editing only the worktree invalidates the worktree fingerprint, leaving the staged version intact
+PASS Unmerged index stages are represented once and excluded from review
+PASS Sparse and assume-unchanged paths are explicit unstaged coverage gaps, never invented changes
+PASS Review reads both versions before adding any assistants
+PASS No reviewer allows local inspection without usage
+PASS One configured non-member can review without changing the group or broadening authorized rules
+PASS A preview alone is not consent
+PASS A disabled board entry cannot be forced into a review
+PASS A changed selection invalidates the previous confirmation
+PASS An edited preview body cannot be submitted
+PASS A narrowed preview shares exactly the selected diff rows with separate role instructions
+PASS Review ID and initiating room are bound before Git revalidation
+PASS Double-clicking while running creates no second task
+PASS A failed final reviewer leaves the objection and explicit partial coverage intact
+PASS A consumed preview cannot be replayed after completion
+PASS Retry previews exactly the selected reviewer and original candidate
+PASS Captured HTTP requests keep first-round verdicts, prior quotes and failures out of both initial and retry traffic
+PASS Retry preserves previous rejection, failed attempt, final identity, draft and independent usage
+PASS Persisted report contains fingerprints and references, no source or copied request body
+PASS A handled objection is not a reason for another paid call
+PASS A challenge previews the concrete disputed conditions and both charges, excluding transcripts
+PASS Dispute rounds preserve abstention and merge only equal causes on the same verified side and line
+PASS Role change aborts before the first invocation
+PASS A stale confirmation neither bills nor creates an empty report
+PASS A new board version must be previewed before sending
+PASS Rule history links resolve the reviewed version, not the replacement
+PASS A paused currency blocks even the preview from starting
+PASS Budgeted assistants with unknown prices must be configured
+PASS The combined reservation must fit the daily limit before contacting either reviewer
+PASS Currency estimates are separate
+PASS Actual reported usage settles both currencies independently
+PASS Insufficient token allowance is visible before dispatch
+PASS Invalid model text remains readable and out-of-range lines fall back to file diff
+PASS Revoking review permission invalidates a preview
+PASS Shared memory disabling is checked on confirmation
+PASS Unstaged review compares only index and working copy, leaving untracked files private by default
+PASS File change after preview prevents sending newly changed code
+PASS Invalidated submissions make no requests and release the room
+PASS Switching rooms during preflight keeps review ownership and progress separate
+PASS A cancelled background report keeps completed evidence and suppresses a late verdict
+PASS Retry opened from another room uses the initiating room's ledger and approval identity
+PASS CLI usage stays on subscription even if the profile retained API prices
+PASS Stale row selections cannot silently shift to a different diff
+PASS Oversized outbound text is blocked rather than truncated or silently clipped
+PASS Review previews recheck raw selected rows independently of Git collection
+PASS A null line number falls back to the reviewed file without discarding the underlying objection
+PASS Ambiguous verdicts require judgment and escaped credentials are not retained
+PASS A concurrent reservation can deny a later call without recording phantom usage or losing the first review
+PASS A token cap exhausted by the first answer stops the queue and cannot be reset by retrying
+PASS Editing a working file between independent calls stops dispatch and marks the reviewed version stale
+PASS A fresh, complete disagreement has a reviewable immutable scope and measured duration
+PASS An edited historical range cannot be used for follow-up calls
+PASS An unsuccessful challenge can be retried while its disagreement remains open
+PASS Handling the disagreement disables further requests against that resolved evidence
+PASS Read-only Git reviews preserve branch, index, source and PairDesk write history
+PASS Interrupted review reopens without auto-retry or invented votes
+PASS Report attribution, range, statuses and missing execution evidence survive relaunch
+PASS Reviewer retry records hold only scoped references, never a prior verdict or source body
+PASS Captured HTTP requests isolate initial and retried reviewers and omit surrounding code
+PASS Ordinary opposition and explicit final approval both survive the isolated retry
+PASS Explicit owner decision may resolve an ordinary objection after final approval
+PASS Review-only agents receive the same initial material
+PASS Review-only retry uses the original question without other answers
+PASS Ordinary group chat retains deliberate peer context
+PASS The request references every original selection, including unchanged files and a newline-changing edit
+PASS A v0.6 proposal recovers its pre-edit range by reversing the line delta
+PASS Revision restores every selection, author, reviewers and the selected final objection
+PASS Revision preview shares only selected objections, prior edits and authorized project rules
+PASS Creating or dismissing a revision never authorizes a model call
+PASS Altering the range after preview invalidates authorization
+PASS A changed model cannot receive the prior confirmed material
+PASS The revision identifies the assistant whose model changed
+PASS A changed board version invalidates the revision preview
+PASS A changed project memory invalidates the revision preview
+PASS Removing a required final role cannot silently downgrade the revision
+PASS Original final reviewer remains required even after editing group permissions
+PASS Changing even a non-edited attachment stops dispatch before billing
+PASS Changed files require an explicit new range and invalid previews spend no calls
+PASS Saved independent revisions preserve the chat draft, attachments and quote
+PASS A new version links its parent, clears votes and preserves prior dissent
+PASS Double-clicking the same revision preview does not resubmit
+PASS A superseded proposal cannot be written
+PASS An abstaining final reviewer blocks the revised proposal
+PASS Revision sending preserves the original composer and makes exactly one set of calls
+PASS The frontend gate detects a missing original final approver
+PASS A missing original final approver invalidates a previously unanimous proposal
+PASS An approved proposal cannot be applied under changed shared rules
+PASS An omitted but originally authorized context file is rechecked at write time
+PASS Post-write repair and its retry use identical selected evidence without leaking earlier votes
+PASS Repair uses its own request ID and fresh final decision, never auto-writing its proposal
+PASS Even an automatic repair with no edits consumes the one allowed automatic round
+PASS Rerunning a failed test after restart never starts a second automatic repair for the same write
+PASS Explicitly clearing report issues never reselects all findings or files
+PASS Staged/worktree divergence requires fresh lines, while protected files are never writable attachments
+PASS More than four files requires an explicit batch
+PASS Remaining files cannot be silently dropped
+PASS A staged line number is never applied to a different working file
+PASS Only manually reselected working lines and the chosen issue enter the revision payload
+PASS Changing the stored reviewed range before revision dispatch cannot expand access
+PASS External revision stays linked to the reviewed room and opens a normal unwritten proposal
+PASS A legacy command without an execution status is not a passing test
+PASS A new code workspace opens the task home with no assistant and no calls
+PASS Interrupted reviews reopen without retry, retaining earlier objections and no execution claim
+PASS Review location persists independently of room, level, quote and draft
+PASS Pre-0.7 JSON reopens the last group with original composer and no invented report
+PASS A removed report cannot leave a workspace on an inaccessible page
+PASS Free chat bypasses the Git overview and preserves zero-call startup
+PASS Usage summaries keep subscriptions, unpriced calls and both billed currencies distinguishable
+PASS A recovery object beyond MAX_PATH can be created and verified without a global Git setting
+PASS Deep data folders retain byte-checked recovery and rollback
+PASS Ten blind pairs compile and execute all twenty real offline fixtures
+PASS Blind Q01 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q02 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q03 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q04 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q05 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q06 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q07 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q08 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q09 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q10 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q11 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q12 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q13 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q14 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q15 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q16 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q17 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q18 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q19 passes ordinary inputs; the hidden condition agrees with its label
+PASS Blind Q20 passes ordinary inputs; the hidden condition agrees with its label
+PASS Candidate preview names only the approved C# inputs and fixed entry point
+PASS Candidate runner rejects path escapes, switch injection, devices, aliases and duplicate driver
+PASS Candidate runner will not reuse or clean a pre-existing directory
+PASS A momentary executable lock is retried during isolated stage cleanup only
+PASS Temporary access denial on a child image is retried without changing ACLs or weakening the container
+PASS Pre-cancelled checks do not launch a compiler
+PASS A second NTFS hard link invalidates an otherwise canonical source handle
+PASS A hard-linked input is rejected before the compiler starts
+PASS Real AppContainer runs only the requested entry, strips host environment, blocks source reads, writes and child launch, preserves both streams and nonzero exit
+PASS Caller files remain unchanged and the private run directory is reclaimed
+PASS Unsafe C# fails compilation without loading project response files
+PASS Code shadowing the driver's framework types cannot silently replace Console
+PASS Excess stdout is bounded, flagged and stopped
+PASS Continuous stderr cannot outlive the output limit
+PASS Timeout stops the job, closes the executable and reclaims the temporary files
+PASS Cancellation interrupts the running check and reclaims its files
+PASS A new run after cancellation cannot inherit an old result or executable
+PASS A structured counterexample becomes an inspectable call with host-generated C# literals
+PASS A long numeric counterexample survives conversion to an equivalent compact list input
+PASS Only bounded literal data for a known project member can be converted from an assistant suggestion
+PASS Only bounded literal data for a known project member can be converted from an assistant suggestion
+PASS Only bounded literal data for a known project member can be converted from an assistant suggestion
+PASS Only bounded literal data for a known project member can be converted from an assistant suggestion
+PASS Only bounded literal data for a known project member can be converted from an assistant suggestion
+PASS Only bounded literal data for a known project member can be converted from an assistant suggestion
+PASS Exit code zero without case records is unverified
+PASS Incomplete, forged, duplicate or inconsistent case output is never trusted
+PASS Incomplete, forged, duplicate or inconsistent case output is never trusted
+PASS Incomplete, forged, duplicate or inconsistent case output is never trusted
+PASS Incomplete, forged, duplicate or inconsistent case output is never trusted
+PASS Incomplete, forged, duplicate or inconsistent case output is never trusted
+PASS Incomplete, forged, duplicate or inconsistent case output is never trusted
+PASS Incomplete, forged, duplicate or inconsistent case output is never trusted
+PASS A non-completing runner preserves its failure type: compile
+PASS A non-completing runner preserves its failure type: timeout
+PASS A non-completing runner preserves its failure type: cancelled
+PASS A non-completing runner preserves its failure type: environment
+PASS A non-completing runner preserves its failure type: truncated
+PASS A regression and a pre-existing failure are separate outcomes
+PASS A missing, duplicated or escaping expression cannot authorize a driver
+PASS A missing, duplicated or escaping expression cannot authorize a driver
+PASS A missing, duplicated or escaping expression cannot authorize a driver
+PASS A missing, duplicated or escaping expression cannot authorize a driver
+PASS A missing, duplicated or escaping expression cannot authorize a driver
+PASS The local worktree stamp includes an untracked C# helper without sharing it with reviewers
+PASS Old workspaces start in optional mode without fabricated evidence
+PASS Strict mode blocks an unverified write in the controller
+PASS Strict consent checks also block an unverified write in the UI
+PASS Post-write testing still rejects a pending proposal
+PASS Five inspectable counterexamples, exact commands and file stamps are previewed without execution: 
+PASS A preview never implies execution consent
+PASS A modified driver cannot reuse consent
+PASS A double click cannot launch a second copy
+PASS The real restricted C# compiler and driver ran the same tests on both versions. passed 通过 · 正数均值  →  2.50
+通过 · 无正数  →  0.00
+失败 · 中点舍入  →  1.00
+失败 · 大额折扣  →  -1
+失败 · 分页溢出  →  2 / 通过 · 正数均值  →  2.50
+通过 · 无正数  →  0.00
+通过 · 中点舍入  →  1.01
+通过 · 大额折扣  →  2147483647
+通过 · 分页溢出  →  0 
+PASS Both ordinary LiveDemo average inputs pass on double and decimal paths
+PASS 199 ones plus one two reproduces 1.00 with double and 1.01 with decimal
+PASS Actual large-discount and overflowing page computations are both fixed
+PASS A clean verified run releases the gate but never applies the proposal
+PASS An execution preview is one-use even after success
+PASS A changed untracked dependency invalidates UI consent on disk
+PASS Strict apply rechecks untracked source bytes despite a stale workspace index
+PASS A new helper invalidates the full C# manifest
+PASS A command setting change cannot keep a previous green result
+PASS A timeout change invalidates evidence
+PASS A changed patch invalidates a successful run
+PASS Changing a recorded actual value is detected
+PASS Edited tests cannot keep a previous green result
+PASS Project rule changes invalidate evidence
+PASS Regression preview presents all text without writing
+PASS Test execution is not permission to add a regression file
+PASS A changed regression destination cannot reuse its preview
+PASS A regression file appearing after preview is never overwritten
+PASS Existing regression content remains unchanged
+PASS A separate explicit save creates reusable tests without invalidating the C# baseline
+PASS Modifying the retained tests invalidates strict consent
+PASS Fresh evidence and strict mode survive reopening the project
+PASS Passed checks are not permission to write code
+PASS An explicitly confirmed batch matches the already tested candidate bytes
+PASS Batch undo restores the original source and preserves the separately confirmed tests
+PASS The local worktree stamp includes an untracked C# helper without sharing it with reviewers
+PASS A real candidate assertion failure is reported as an introduced regression
+PASS Strict mode blocks a real assertion failure
+PASS Constants and short-circuited calls never pass without an executed project member
+PASS An occupied preview directory is neither reused nor recursively cleaned
+PASS The local worktree stamp includes an untracked C# helper without sharing it with reviewers
+PASS Real exception cannot be counted as a passing assertion, even with a zero exit code
+PASS The local worktree stamp includes an untracked C# helper without sharing it with reviewers
+PASS Real incomplete cannot be counted as a passing assertion, even with a zero exit code
+PASS The local worktree stamp includes an untracked C# helper without sharing it with reviewers
+PASS Real compile cannot be counted as a passing assertion, even with a zero exit code
+PASS The local worktree stamp includes an untracked C# helper without sharing it with reviewers
+PASS Revisions retain the rejected candidate as a comparison without inheriting evidence
+PASS A rejected v1 and revised v2 are independently overlaid on the same unchanged worktree
+PASS Switching groups keeps the original validation process and stop token isolated
+PASS Cancelling the original room cleans copies and cannot publish to a new room
+PASS A changed dependency cannot silently rebase an existing proposal
+PASS Legacy proposals cannot fabricate a historical baseline
+PASS The baseline is fixed before the author runs, not when the model replies or the user opens validation
+PASS A retried author retains the original dirty worktree fingerprint
+PASS The local worktree stamp includes an untracked C# helper without sharing it with reviewers
+PASS A post-preview file change invalidates execution before either compiler is started
+PASS Both compiler inputs use the real uncommitted helper even when the periodic file index lags behind it
+PASS A passing run is historical only when the real project changes during execution
+PASS A project change during execution blocks strict apply
+PASS No Codex configuration is required to open the local model picker
+PASS Only visible distinct and safe model IDs are imported from the optional Codex cache
+PASS Malformed Codex cache falls back without disabling custom IDs
+PASS Claude picker supports client defaults and offline aliases without starting the CLI
+PASS The chosen Codex ID is a separate CLI argument and the client default omits it entirely
+PASS Catalog requests retain the exact provider prefix even with a full completion URL: DeepSeek
+PASS Catalog requests retain the exact provider prefix even with a full completion URL: OpenAI 兼容
+PASS Catalog requests retain the exact provider prefix even with a full completion URL: OpenAI Responses
+PASS Catalog requests retain the exact provider prefix even with a full completion URL: Anthropic Messages
+PASS No API discovery for subscription Codex CLI
+PASS No API discovery for subscription Claude Code
+PASS Catalog requests retain the exact provider prefix even with a full completion URL: 通义千问
+PASS Catalog requests retain the exact provider prefix even with a full completion URL: 智谱 GLM
+PASS Catalog requests retain the exact provider prefix even with a full completion URL: Kimi
+PASS Catalog requests retain the exact provider prefix even with a full completion URL: 火山方舟
+PASS Catalog rejects non-loopback HTTP
+PASS Catalog rejects credentials in queries
+PASS Catalog honors the pinned DeepSeek host
+PASS Discovery sends only an authenticated GET, filters echoed secrets and never sends model prompts or project context
+PASS Anthropic catalog uses its own headers, bounded pagination and stable deduplication
+PASS Catalog HTTP 302 cannot leak details, redirect or silently replace the model
+PASS Catalog HTTP 401 cannot leak details, redirect or silently replace the model
+PASS Catalog HTTP 403 cannot leak details, redirect or silently replace the model
+PASS Catalog HTTP 404 cannot leak details, redirect or silently replace the model
+PASS Catalog HTTP 429 cannot leak details, redirect or silently replace the model
+PASS Catalog HTTP 500 cannot leak details, redirect or silently replace the model
+PASS Empty, malformed or incomplete catalog falls back to manual entry
+PASS Empty, malformed or incomplete catalog falls back to manual entry
+PASS Empty, malformed or incomplete catalog falls back to manual entry
+PASS Empty, malformed or incomplete catalog falls back to manual entry
+PASS A cancelled lookup does not send a catalog request
+PASS Saving a model preserves credentials and room mode while isolating prices and charging nothing
+PASS Obsolete settings forms cannot overwrite a newer model
+PASS An API without a model cannot replace the working configuration
+PASS Actual HTTP uses the newly selected ID while retaining the provider-reported model on the reply
+PASS An endpoint change drops saved model history and never imports unrelated connection IDs
+PASS Bounded per-assistant model history survives restart without persisting a session credential
+PASS Running operations block assistant configuration changes
+PASS Offline comparison rejects missing consent
+PASS Previewing the offline example discloses its code and driver without creating an execution folder
+PASS Both offline builds use the restricted comparison engine and leave no sample files
+PASS The offline sample rejects a reused authorization
+PASS Six real loopback requests match both writer previews and exclude unrelated, historical and unselected project content
+PASS Both HTTP review rounds are independent and the prior counterexample only returns after explicit revision
+PASS An independent review is in flight before stopping
+PASS Stopping creates explicit retry choices for the interrupted and queued reviewers without accepting the late vote
+PASS The interrupted review cannot be applied
+PASS Reopening never automatically resends an interrupted review
+PASS Resuming requires a distinct confirmation
+PASS The interrupted reviewer cannot run under changed budget settings
+PASS A stale review confirmation cannot be replayed
+PASS One reviewer's confirmation cannot authorize a different recipient
+PASS Rechecking rejected confirmations costs no model calls or votes
+PASS A changed selection also blocks resuming an interrupted review
+PASS Only the requested independent reviewer runs on resume, using the original material
+PASS A completed review cannot be resumed twice
+PASS The queued final reviewer sees no previous vote, keeps a veto and does not regenerate the candidate
+PASS Missing authorization, malformed CLI output and a valid local login have distinct states
+PASS Rechecking an already linked client preserves its chosen model and identity instead of switching profiles
+PASS An inconclusive login probe cannot enable another connection
+PASS Open a project directly in the task composer without generating a reply
+PASS Natural language ranks order calculations, assigns a writer, two reviewers and all finals locally
+PASS An unconfirmed preview cannot consume a call
+PASS Changing the task budget invalidates an old preview even if the new limit is higher
+PASS A changed model invalidates the approved scope
+PASS Permission is bound to the file bytes shown in preview
+PASS Invalid previews cannot create ghost tasks or generate requests
+PASS A zero daily budget stops planning before a billable request
+PASS One task creates an isolated proposal. No prior chat, extra source or same-round review leaks
+PASS A used plan cannot dispatch again
+PASS A dissenting final reviewer prevents adoption even outside the UI
+PASS A revision cannot spend under a budget that changed after preview
+PASS Review comments and unchanged selection are ready locally before a single revision click
+PASS Explicit revision gets fresh independent votes, no run consent and no write
+PASS The new path cannot bypass strict verification
+PASS Reopen preserves task identity and legacy drafts without resending
+PASS Questions take a read-only route
+PASS A question or explicit no-write request does not send automatically selected code: 能不能帮我修复平均金额
+PASS A question or explicit no-write request does not send automatically selected code: 说明一下修复的代价
+PASS A question or explicit no-write request does not send automatically selected code: 只给建议，别改代码
+PASS A question or explicit no-write request does not send automatically selected code: 这个修复方案安全吗
+PASS A question or explicit no-write request does not send automatically selected code: 不要修改任何文件，分析订单少一分的原因
+PASS A question or explicit no-write request does not send automatically selected code: 先别修复订单金额，列出影响范围
+PASS A question or explicit no-write request does not send automatically selected code: 不要自动修复平均金额
+PASS A question or explicit no-write request does not send automatically selected code: 只提供修复思路
+PASS A question or explicit no-write request does not send automatically selected code: 修复平均金额值得么
+PASS A question or explicit no-write request does not send automatically selected code: Do not fix the order total yet
+PASS A question or explicit no-write request does not send automatically selected code: Don't implement a fix, list options only
+PASS An explicit UI change remains a candidate request
+PASS A lone writer is never promoted to approve its own work
+PASS One connection can discuss without creating an executable proposal
+PASS Zero connections cannot silently fall back to a paid provider
+PASS Repeated quick-connect reuses a profile without storing session credentials or generating a request
+PASS Quick connect never replaces the credential of a shared profile
+PASS A second independent role needs an explicit project decision
+PASS A project may explicitly reuse one connection for an isolated reviewer without adding an approver or global role
+PASS The independent reviewer is available for revision and never serializes its source credential
+PASS Revoking the project role invalidates the proposal's write gate
+PASS Revoking a projected role blocks a prepared revision
+PASS A revoked same-model role cannot be reused for later proposals
+PASS Disconnect leaves old task records intact
+PASS Migration keeps an untouched v0.8 backup and reopening does not rewrite history into new tasks
+PASS A blocked author is bound to the accepted task
+PASS Double clicking while a request is running cannot create a second task
+PASS Stop rejects a late author response and dispatches no reviewer
+PASS Discard leaves the original byte-identical after real review routing
+PASS Git ignore rules remove choices and untracked files never join automatic material
+PASS Only the individually selected untracked source is previewed
+PASS A saved tracked selection cannot turn into untracked-file consent on the next preview
+PASS A new individual selection restores only that file, without an automatic request
+PASS A tracked file becoming untracked invalidates consent even with identical bytes
+PASS Git permission changes stop before the first request
+PASS A change back to tracked status also requires a fresh selection
+PASS Revision cannot reuse a removed tracked-file permission
+PASS Rechecking Git permission before revision never leaks newly untracked content
+TOTAL PASS 616

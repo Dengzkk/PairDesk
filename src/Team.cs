@@ -22,7 +22,9 @@ namespace PairDesk {
     }
     public sealed class UsageEntry {
         public long At=DateTime.UtcNow.Ticks;
-        public string AgentId,RoomId,Name,Model,Stage,Currency,Status="failed";
+        public string AgentId,RoomId,Name,Model,Stage,Currency,ReviewId,Status="failed";
+        public bool Subscription;
+        internal bool Admitted;
         public int? Input,Output;
         public int Tokens;
         public decimal? Cost;
@@ -30,26 +32,33 @@ namespace PairDesk {
             Status="ok";Model=String.IsNullOrEmpty(answer.Model)?agent.Model:answer.Model;
             Tokens=Math.Max(0,answer.Tokens);
             Input=answer.InputTokens;Output=answer.OutputTokens;
-            if(Input>=0&&Output>=0&&agent.InputPrice.HasValue&&agent.OutputPrice.HasValue)
+            Subscription=agent.Cli;Cost=null;
+            if(!Subscription&&Input>=0&&Output>=0&&agent.InputPrice.HasValue&&agent.OutputPrice.HasValue)
                 Cost=(Input.Value*agent.InputPrice.Value+Output.Value*agent.OutputPrice.Value)/1000000m;
         }
     }
 
     public partial class Controller {
-        public string Preview="";
         public Action PreviewChanged=delegate{};
         int streamGeneration;
         CancellationTokenSource budgetRun;
         long runTokensSpent;
-        internal async Task<Answer> InvokeMember(Agent a,string system,string prompt,int level,string stage,CancellationToken ct){
+        internal async Task<Answer> InvokeMember(Agent a,string system,string prompt,int level,string stage,CancellationToken ct,UsageEntry meter=null){
             ct.ThrowIfCancellationRequested();
             Util.CheckShare(system);Util.CheckShare(prompt);
             if(!Object.ReferenceEquals(budgetRun,Running)){budgetRun=Running;runTokensSpent=0;}
             long tokenCap=State!=null?State.RunTokenBudget:0;
             if(tokenCap>0&&runTokensSpent>=tokenCap)
                 throw new UserError("本轮已累计消耗约 "+runTokensSpent.ToString("N0")+" tokens，达到单次运行预算上限 "+tokenCap.ToString("N0")+"，已停止继续调用以防互聊失控。可在设置里提高单轮 token 预算后再试。");
-            var entry=new UsageEntry{AgentId=a.Id,RoomId=Active.Id,Name=a.Name,Model=a.Model,Stage=stage,Currency=a.Currency};
+            var reservation=Reserve(a,system,prompt,level);
+            var entry=meter??new UsageEntry();
+            entry.AgentId=a.Id;entry.RoomId=Active.Id;entry.Name=a.Name;entry.Model=a.Model;
+            entry.Stage=stage;entry.Currency=a.Currency;entry.Subscription=a.Cli;entry.Admitted=true;
             State.Usage.Add(entry);
+            var tracked=TaskForRoom(Active);
+            if(tracked!=null&&tracked.Checkpoint.Stage=="calling"){
+                tracked.Checkpoint.Calls++;Save();
+            }
             if(State.Usage.Count>10000)State.Usage.RemoveRange(0,State.Usage.Count-10000);
             int generation=++streamGeneration;
             try{
@@ -57,9 +66,9 @@ namespace PairDesk {
                 ProgressNote=stream?"":a.Cli?"CLI 子进程运行中（完成后汇总）":"等待完整回复（未开启流式）";
                 var ui=SynchronizationContext.Current;
                 Action<string> live=partial=>{
-                    ProgressNote="已接收 "+partial.Length.ToString("N0")+" 字";
                     Action show=()=>{
                         if(streamGeneration!=generation||ct.IsCancellationRequested)return;
+                        ProgressNote="已接收 "+partial.Length.ToString("N0")+" 字";
                         Preview=partial;PreviewChanged();
                     };
                     if(ui==null)show();else ui.Post(_=>show(),null);
@@ -68,8 +77,10 @@ namespace PairDesk {
                     await Send(a,system,prompt,level,Settings.Timeout,ct);
                 ct.ThrowIfCancellationRequested();
                 answer.Text=Util.SafeResponse(answer.Text);
-                entry.Account(a,answer);
-                runTokensSpent+=answer.Tokens>0?answer.Tokens:(prompt.Length+answer.Text.Length)/3+200;
+                entry.Account(a,answer);Settle(reservation,entry.Cost);
+                var used=answer.Tokens>0?answer.Tokens:(prompt.Length+answer.Text.Length)/3+200;
+                runTokensSpent+=used;
+                if(tracked!=null&&tracked.Checkpoint.Stage=="calling")tracked.Checkpoint.Tokens+=used;
                 return answer;
             }catch(OperationCanceledException){entry.Status="stopped";throw;}
             finally{
@@ -78,7 +89,7 @@ namespace PairDesk {
             }
         }
         public MemoryNote SaveMemory(MemoryNote note,string title,string body,bool enabled){
-            EnsureFree();
+            EnsureIdle();
             title=title.Trim();body=body.Trim();
             Util.Require(title.Length>0&&title.Length<=64&&body.Length>0&&body.Length<=4000,"标题限 1–64 字，记忆内容限 1–4000 字。");
             Util.CheckShare(title+"\n"+body);
@@ -90,7 +101,7 @@ namespace PairDesk {
             Save();return note;
         }
         public void RemoveMemory(MemoryNote note){
-            EnsureFree();Util.Require(State.Memory.Remove(note),"当前项目没有这条记忆。");Save();
+            EnsureIdle();Util.Require(State.Memory.Remove(note),"当前项目没有这条记忆。");Save();
         }
         public object SharedNotes(){
             if(!State.UseMemory)return null;
@@ -121,6 +132,7 @@ namespace PairDesk {
             Save();
         }
         public async Task<TeamJob> PlanJob(string goal,string coordinator){
+            if(boundRoom==null)return await Bind().PlanJob(goal,coordinator);
             EnsureFree();
             var room=Active;var members=Members();var lead=members.FirstOrDefault(a=>a.Id==coordinator);
             Util.Require(lead!=null,"请从本群选择负责拆分的助手。");
@@ -158,6 +170,7 @@ namespace PairDesk {
             finally{EndTeamCall();}
         }
         public async Task Dispatch(TeamJob job,WorkItem only){
+            if(boundRoom==null){await Bind().Dispatch(job,only);return;}
             EnsureFree();
             var room=Active;
             Util.Require(State.Jobs.Contains(job)&&job.RoomId==room.Id&&!job.Archived,"请回到任务所属的群聊。");

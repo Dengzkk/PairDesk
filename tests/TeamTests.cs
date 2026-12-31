@@ -18,6 +18,7 @@ namespace PairDesk {
             ReviewAndCodexGuardTests();
             await V040Tests();
             await V051Tests();
+            await V060Tests();
             TestCommunity();
             await LegacyData();
             await NewUserSetup();

@@ -1,0 +1,27 @@
+﻿{
+    "Product":  "0.9.0.0",
+    "AppSHA256":  "6E342A6E94BB5F6AEDC7EC673FB15297C8555DA1665DD040EA0BE9B98E50DF24",
+    "TestsSHA256":  "C65EE10FE18CB1F5E2828E75C49DC4F4E2419A98E491955B888105FE4D3E5C22",
+    "Suites":  [
+                   {
+                       "Suite":  "core",
+                       "Exit":  0,
+                       "Passed":  616,
+                       "Failed":  0,
+                       "Skipped":  0,
+                       "DurationMs":  33183,
+                       "Screenshots":  0
+                   },
+                   {
+                       "Suite":  "desktop",
+                       "Exit":  0,
+                       "Passed":  937,
+                       "Failed":  0,
+                       "Skipped":  0,
+                       "DurationMs":  141903,
+                       "Screenshots":  97
+                   }
+               ],
+    "DesktopIncludesCore":  true,
+    "TaskScreenshots":  25
+}

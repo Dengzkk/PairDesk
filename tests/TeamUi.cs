@@ -10,6 +10,13 @@ using System.Windows.Automation;
 
 namespace PairDesk {
     partial class Tests {
+        static Task OpenChatTool(string name,Action<Sheet> check){
+            return TestSheetAsync(()=>Click(ReviewControl<Button>(main,"ChatTools")),async menu=>{
+                var button=FindBtn(menu,name);button.BringIntoView();await WaitUi();
+                if(!button.IsVisible||!button.IsEnabled)throw new Exception("Project menu action not available: "+name);
+                await TestSheet(()=>Click(button),check);
+            });
+        }
         static async Task TeamUi(Controller c,string rel){
             main.Width=1400;main.Height=900;
             var team=c.Members();
@@ -22,12 +29,13 @@ namespace PairDesk {
             Pass(!Find<TextBlock>(main.Feed).Any(t=>t.Text.Contains("83 tokens")),"Hiding inline usage leaves the conversation uncluttered");
             c.Settings.ShowUsage=true;
             c.NewRoom("交易版本交付",team.Select(a=>a.Id).ToList());main.RefreshAll(true);await WaitUi();
-            Pass(Find<TextBlock>(main).Any(t=>t.Text=="反馈信箱")&&Find<TextBlock>(main).Any(t=>t.Text=="设置"),"Feedback and settings have visible text buttons");
-            await TestSheet(()=>Click(FindBtn(main,"反馈信箱")),s=>{
+            await TestSheet(()=>Click(ReviewControl<Button>(main,"ChatTools")),menu=>
+                Pass(ReviewText(menu,"反馈信箱")&&ReviewText(menu,"设置"),"Feedback and settings have visible text buttons in the project menu"));
+            await OpenChatTool("反馈信箱",s=>{
                 Capture(s,"feedback");
                 Pass(Find<TextBlock>(s).Any(t=>t.Text.Contains("公开"))&&Find<Button>(s).Any(b=>b.Content as string=="报告问题"),"Feedback warns about public visibility before opening GitHub");
             });
-            await TestSheet(()=>Click(FindBtn(main,"设置")),s=>{
+            await OpenChatTool("设置",s=>{
                 Capture(s,"settings");
                 var stream=Find<CheckBox>(s).Single(x=>x.Name=="Streaming");
                 stream.IsChecked=false;Find<ComboBox>(s).Single(x=>x.Name=="TaskLimit").SelectedIndex=3;
@@ -40,14 +48,14 @@ namespace PairDesk {
                 Click(FindBtn(s,"保存助手"));
             });
             Pass(c.Members()[0].InputPrice==3.25m&&c.Members()[0].OutputPrice==6.5m,"Agent editor saves both token rates");
-            await TestSheet(()=>Click(FindBtn(main,"项目记忆")),s=>{
+            await OpenChatTool("项目记忆",s=>{
                 Find<TextBox>(s).Single(x=>x.Name=="MemoryTitle").Text="交付要求";
                 Find<TextBox>(s).Single(x=>x.Name=="MemoryBody").Text="使用中文输出，列出验收条件。";
                 Click(FindBtn(s,"保存记忆"));
                 Capture(s,"memory");
             });
             Pass(c.State.Memory.Count==1&&!c.State.UseMemory,"Saving a note does not enable automatic sharing");
-            await TestSheet(()=>Click(FindBtn(main,"项目记忆")),s=>{
+            await OpenChatTool("项目记忆",s=>{
                 var share=Find<CheckBox>(s).Single(x=>x.Name=="ShareMemory");share.IsChecked=true;
                 Click(FindBtn(s,"保存共享设置"));
             });
@@ -59,7 +67,7 @@ namespace PairDesk {
                 new{title="编写发布文案",owner="产品评审",instruction="给用户一份简明的操作说明。"}
             }});
             var calls=Script(c,split,"新版支持缺货时暂停报价。",null,"缺货的商品会提示补货后再试。");
-            await TestSheet(()=>Click(FindBtn(main,"任务中心")),s=>{
+            await OpenChatTool("历史任务中心",s=>{
                 Find<TextBox>(s).Single(x=>x.Name=="Goal").Text="安排城市贸易功能的上线检查与发布说明。";
                 Capture(s,"task-center");Click(FindBtn(s,"拆分任务"));
             });
@@ -75,7 +83,7 @@ namespace PairDesk {
             Pass(calls.Count==4&&calls[1].Contains("整理版本变化")&&calls[2].Contains("交付要求"),"Work executes the edited assignments with enabled project notes");
             calls=Script(c,"还需要测试恢复库存。");Click(FindBtn(main,"重试此项"));while(c.Busy)await Task.Delay(30);await WaitUi();
             Pass(calls.Count==1&&c.State.Jobs.First().Items.All(t=>t.Status=="done"),"One-click task retry only runs a failed assignment");
-            await TestSheet(()=>Click(FindBtn(main,"用量")),s=>{
+            await OpenChatTool("用量与预算",s=>{
                 Capture(s,"usage");Pass(Find<TextBlock>(s).Any(t=>t.Text.Contains("tokens")),"Usage screen displays per-member token counts");
             });
             calls=Script(c,null,"我来补充。");await c.Ask("@Codex @Claude 限定重试范围。");await WaitUi();

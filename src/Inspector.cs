@@ -35,10 +35,18 @@ namespace PairDesk {
         async Task Rescan(bool explicitScan){
             if(!LoadedProject||Switching||C.Scanning)return;
             try{
+                var state=C.State;
                 int count=await C.Refresh(explicitScan);LastScan=DateTime.Now.ToString("HH:mm:ss");
+                if(state!=C.State||Switching)return;
+                if(DeskVisible&&count>0)ProjectUpdated();
+                if(!ChatVisible&&!ReadingGit&&!DeskVisible){
+                    bool changed=explicitScan||count>0;
+                    if(!changed)changed=await GitInputsChanged();
+                    if(changed&&state==C.State&&!Switching&&!ReadingGit&&!ChatVisible)LoadProjectGit();
+                }
                 if(count>0){
                     if(Tab!=0)DrawTrayContent();else {DrawFileItems();RenderTabs();}
-                    if(explicitScan||Tab!=1)Notify(count+" 个文件有保存变化，见右侧「改动」。");
+                    if(ChatVisible&&(explicitScan||Tab!=1))Notify(count+" 个文件有保存变化，见右侧「改动」。");
                 }else if(explicitScan){DrawTrayContent();Notify("文件列表已刷新，没有新的改动。");}
                 UpdateTrayFoot();
             }catch(Exception ex){if(explicitScan)Notify(Util.Message(ex));}
@@ -63,6 +71,7 @@ namespace PairDesk {
                 TrayFoot.Text=C.Project.Index.Count+" 个文本文件  ·  "+(C.Project.Truncated?"已限制扫描规模":LastScan==""?"本机监看":"更新于 "+LastScan);
                 TrayFoot.ToolTip="只监看可读的项目文本。已跳过构建、依赖、敏感文件、链接和大型文件。";
             }else if(Tab==1)TrayFoot.Text="保留最近 40 份文件差异。外部保存不推断作者。";
+            else if(Tab==4)TrayFoot.Text="每条保留最近 25 版，发送前可预览共享范围。";
             else if(Tab==3)TrayFoot.Text="任务只返回文字和建议，写入需单独确认。";
             else TrayFoot.Text="只记录调用、复核和文件状态。不会显示密钥或内部推理。";
         }
@@ -73,7 +82,7 @@ namespace PairDesk {
             if(Tab==0){
                 var view=Ui.G("*","a,a,*");
                 var row=Ui.G("a,*,a");
-                row.Put(Ui.Glyph("\uE8B7",16,"#5F7CCA"));
+                row.Put(Ui.Glyph("\uE8B7",16,Ui.Muted));
                 row.Put(Ui.T(C.Project.Personal?"选择工作区":Path.GetFileName(C.Project.Root),13.5,Ui.Ink,true).Space(8,0,5),1);
                 row.Put(Ui.Glyph("\uE8AB",13,Ui.Muted),2);
                 var button=Ui.Btn(row,WorkspaceChooser,Ui.Surface,Ui.Muted,"","切换工作区  "+(C.Project.Personal?"":C.Project.Root)).Padded(11,10);button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
@@ -101,15 +110,24 @@ namespace PairDesk {
             if(Tab==3){DrawJobs();return;}
             if(Tab==4){DrawBoardItems();return;}
             if(Tab==1){
+                if(!C.Project.Personal){
+                    FileItems.Children.Add(Ui.T("Git 当前改动",12,Ui.Muted,true).Space(5,4,0,6));
+                    FileItems.Children.Add(Named(Ui.LabelBtn("\uE9D5","检查当前改动",OpenGitReview,Ui.Light,Ui.Blue),
+                        "InspectorReview","检查当前改动").Space(1,0,3,10));
+                }
+                FileItems.Children.Add(Ui.T("本机 Git 恢复点",12,Ui.Muted,true).Space(5,4,0,5));
+                var versions=Ui.LabelBtn("\uE81C","Git 版本",GitCenter,Ui.Light,Ui.Blue);
+                versions.ToolTip="本地分支、写入前恢复点和版本比较  Ctrl+G";
+                FileItems.Children.Add(versions.Space(1,3,3,10));
                 var proposals=C.Active.Messages.Where(m=>m.Proposal!=null&&(m.Proposal.Status=="pending"||m.Proposal.Status=="incomplete")).Reverse().ToList();
                 if(proposals.Count>0)FileItems.Children.Add(Ui.T("本群修改提议",12,Ui.Muted,true).Space(5,6,0,9));
                 foreach(var m in proposals)FileItems.Children.Add(ChangeButton(m.Proposal.Label(),PlanStatus(m.Proposal),m.Proposal.Totals(),()=>Review(m)));
-                if(C.State.Changes.Count>0)FileItems.Children.Add(Ui.T("最近保存",12,Ui.Muted,true).Space(5,15,0,9));
+                if(C.State.Changes.Count>0)FileItems.Children.Add(Ui.T("PairDesk 历史改动 · 最近保存",12,Ui.Muted,true).Space(5,15,0,9));
                 foreach(var item in C.State.Changes) {
                     var change=item;
                     FileItems.Children.Add(ChangeButton(change.Path,(change.Version>0?"v"+change.Version+" · ":"")+Storage.LocalTime(change.At)+" · "+change.Actor+" · "+change.Kind,change.Diff,()=>ViewChange(change)));
                 }
-                if(proposals.Count+C.State.Changes.Count==0)TrayEmpty("\uE8A5","还没有改动","从下方选择「协作修改」，或在编辑器保存工作区源码，差异会显示在这里。");
+                if(proposals.Count+C.State.Changes.Count==0)TrayEmpty("\uE8A5","还没有本机记录","群里的修改提议和在本机监看到的保存记录会显示在这里。");
             }else{
                 var entries=C.Active.Output;
                 if(entries.Count==0)TrayEmpty("\uE9D5","等待新指令","发送消息后，这里会记录成员回复、用量、复核和文件写入情况。");
@@ -125,7 +143,7 @@ namespace PairDesk {
             }
         }
         void TrayEmpty(string glyph,string title,string detail) {
-            var art=Ui.Glyph(glyph,29,"#7694C9").Space(0,0,0,18);
+            var art=Ui.Glyph(glyph,29,Ui.Muted).Space(0,0,0,18);
             var heading=Ui.T(title,15,Ui.Ink,true);heading.HorizontalAlignment=HorizontalAlignment.Center;
             var p=Ui.T(detail,12,Ui.Muted,false,true).Space(0,9);p.TextAlignment=TextAlignment.Center;
             FileItems.Children.Add(Ui.Col(art,heading,p).Space(13,66,12));
@@ -172,8 +190,8 @@ namespace PairDesk {
                 }
                 var dir=prefix+g.Key;bool open=Expanded.Contains(dir);
                 var row=Ui.G("a,a,*,a");
-                row.Put(Ui.Glyph(open?"\uE70D":"\uE76C",10,"#7E8FA8").Space(0,0,7));
-                row.Put(Ui.Glyph(open?"\uE838":"\uE8B7",15,"#6686D2"),1);
+                row.Put(Ui.Glyph(open?"\uE70D":"\uE76C",10,Ui.Muted).Space(0,0,7));
+                row.Put(Ui.Glyph(open?"\uE838":"\uE8B7",15,Ui.Muted),1);
                 row.Put(Ui.T(g.Key,13,Ui.Ink,true).Space(7,0,3),2);
                 row.Put(Ui.T(g.Count().ToString(),11,Ui.Faint),3);
                 var button=Ui.Btn(row,()=>{if(open)Expanded.Remove(dir);else Expanded.Add(dir);if(Expanded.Count==0)Expanded.Add("#collapsed");DrawFileItems();},"",Ui.Ink,"",dir);
@@ -185,9 +203,9 @@ namespace PairDesk {
         Button SourceButton(SourceFile f,int depth,bool pathToo){
             var row=Ui.G("a,*,a");
             string ext=Path.GetExtension(f.Path).ToLowerInvariant();
-            var glyph=Ui.T(ext==".cs"?"C#":ext==".md"?"M↓":ext==".js"||ext==".mjs"?"JS":"‹›",11,ext==".cs"?"#7159C1":ext==".md"?"#5281B6":"#B26C37",true);
+            var glyph=Ui.T(ext==".cs"?"C#":ext==".md"?"M↓":ext==".js"||ext==".mjs"?"JS":"‹›",11,ext==".cs"?Ui.Muted:ext==".md"?Ui.Muted:Ui.Muted,true);
             glyph.Width=22;row.Put(glyph);
-            var title=Ui.Col(Ui.T(Path.GetFileName(f.Path),12.7,"#455670"));
+            var title=Ui.Col(Ui.T(Path.GetFileName(f.Path),12.7,Ui.Ink));
             if(pathToo)title.Children.Add(Ui.T(f.Path,10.8,Ui.Faint).Space(0,3));
             row.Put(title.Space(4,0,5),1);
             if(!f.Writable)row.Put(Ui.Glyph("\uE72E",11,Ui.Faint),2);
@@ -202,8 +220,9 @@ namespace PairDesk {
             if(FileFilter!=null){FileFilter.Focus();FileFilter.SelectAll();}
             Notify("在工作区选择文件，再指定要附上的行。");
         }
-        internal void FileDialog(string rel) {
+        internal void FileDialog(string rel,KnowledgeHit match=null) {
             var f=C.Project.Read(rel);string[] lines=f.Text.Replace("\r\n","\n").Split('\n');
+            Util.Require(match==null||match.Hash==f.Hash,"文件已变化，请重新检索。");
             var d=new Sheet(this,"查看文件 · "+Path.GetFileName(rel),945,790);
             var pathRow=Ui.G("*,a");
             pathRow.Put(Ui.T(rel,13,Ui.Ink,true,true).Space(0,0,10));
@@ -214,10 +233,11 @@ namespace PairDesk {
             int count=0,last=0;
             foreach(string line in lines){if(count+line.Length+(last==0?0:1)>relBudget)break;count+=line.Length+(last>0?1:0);last++;}
             var end=Ui.Field(Math.Max(1,last).ToString());end.Width=75;end.MinHeight=32;
+            if(match!=null){first.Text=match.First.ToString();end.Text=match.Last.ToString();}
             var range=Ui.Row(Ui.T("选择行",13,Ui.Muted),first.Space(10),Ui.T("至",13,Ui.Muted).Space(9,0,9),end);
             var results=Ui.T("",12,Ui.Muted,false,true);
             var body=Ui.Selectable("",13,true);body.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;body.MaxHeight=Math.Min(410,d.Height-320);
-            body.Background=Ui.B("#F5F7FC");body.Padding=Ui.M(12,9,12,9);
+            body.Background=Ui.B(Ui.Surface);body.Padding=Ui.M(12,9,12,9);
             var find=Ui.Field();find.Width=190;find.FontSize=12.5;find.MinHeight=31;
             var search=Ui.Placeholder(find,"在文件中查找");
             var nav=Ui.G("*,a,a");nav.Put(range);nav.Put(search,1);
@@ -231,7 +251,7 @@ namespace PairDesk {
             d.Body.Children.Add(Ui.Row(prev,pg.Space(10,0,10),more).Space(0,10));
             d.AddAction("关闭",d.Close);
             var attach=d.AddAction("附到消息",()=>{
-                try{Util.Require(C.Project.Read(rel).Hash==f.Hash,"文件已更新，请重新打开。");C.Attach(rel,from,to);d.Close();DrawComposer();Input.Focus();Notify("已附上 "+Path.GetFileName(rel)+" 的选定行。");}catch(Exception ex){d.Fail(Util.Message(ex));}
+                try{C.Attach(rel,from,to,f.Hash);d.Close();if(!ChatVisible)SwitchRoom(C.Active.Id);DrawComposer();Input.Focus();Notify("已附上 "+Path.GetFileName(rel)+" 的选定行。");}catch(Exception ex){d.Fail(Util.Message(ex));}
             },true);
             Action draw=()=>{
                 bool ok=Int32.TryParse(first.Text,out from)&&Int32.TryParse(end.Text,out to)&&from>=1&&to>=from&&to<=lines.Length;
@@ -271,10 +291,17 @@ namespace PairDesk {
         internal void DiffDialog(string path,Delta delta,string summary,Message message) {
             var p=message==null?null:message.Proposal;
             bool pending=p!=null&&(p.Status=="pending"||p.Status=="incomplete");
-            bool can=pending&&p.Status=="pending"&&p.Need>0&&p.Reviewed==p.Need&&p.FinalReady&&!C.Busy&&!delta.Clipped;
             var sheet=new Sheet(this,pending?"核对修改提议":"查看文件差异",930,805);
             var head=Ui.G("*,a");head.Put(Ui.T(p==null?path:p.Label(),13,Ui.Ink,true,true));head.Put(Stats(p==null?delta:p.Totals()),1);
             sheet.Body.Children.Add(head.Space(0,0,0,10));sheet.Body.Children.Add(Ui.T(summary,13,Ui.Muted,false,true).Space(0,0,0,12));
+            Action refreshGate=delegate{};
+            TextBlock verification=null,decision=null,reason=null;
+            if(p!=null&&CandidateAvailable(p)){
+                var line=Ui.G("*,a");
+                verification=line.Put(Ui.T("",12,Ui.Muted,false,true).Space(0,0,12));
+                line.Put(CandidateButton(message,sheet,"CandidateFromDiff",()=>refreshGate()),1);
+                sheet.Body.Children.Add(line.Space(0,0,0,12));
+            }
             var parts=p==null?new[]{new Proposal{File=path,Diff=delta}}:p.Parts().ToArray();
             foreach(var part in parts){
             if(parts.Length>1){
@@ -285,8 +312,8 @@ namespace PairDesk {
             foreach(var line in part.Diff.Rows){
                 var grid=Ui.G("40,40,22,*");
                 bool add=line.Op=="+",remove=line.Op=="-";
-                var ink=add?"#116C49":remove?"#A12E46":"#435672";
-                grid.Background=Ui.B(add?"#E1F6E9":remove?"#FEE8E9":"#F6F8FC");
+                var ink=Ui.Ink;
+                grid.Background=Ui.B(add?Ui.Added:remove?Ui.Removed:Ui.Surface);
                 grid.Put(Ui.T(line.Old==0?"":line.Old.ToString(),11,Ui.Faint).Space(5),0);
                 grid.Put(Ui.T(line.New==0?"":line.New.ToString(),11,Ui.Faint).Space(5),1);
                 grid.Put(Ui.T(line.Op,13,ink,true),2);
@@ -295,10 +322,19 @@ namespace PairDesk {
             }
             if(part.Diff.Rows.Count==0)rows.Children.Add(Ui.T("无可见文本差异，文件编码或换行可能发生变化。",13,Ui.Muted,false,true));
             sheet.Body.Children.Add(Ui.Box(rows,Ui.Surface,9,Ui.M(3,5,3,5),Ui.Line));
-            if(part.Diff.Clipped){can=false;sheet.Body.Children.Add(Ui.T("差异过长，仅展示部分行。",12,Ui.Red).Space(0,7));}
+            if(part.Diff.Clipped)sheet.Body.Children.Add(Ui.T("差异过长，仅展示部分行。",12,Ui.Red).Space(0,7));
             }
             if(p!=null){
-                sheet.Body.Children.Add(Ui.T(PlanStatus(p),13,p.Rejected>0||!p.FinalReady?Ui.Red:Ui.Blue,true).Space(0,17,0,8));
+                if(pending&&C.State.GitCheckpoints)sheet.Body.Children.Add(Ui.T("确认后会先在本机保存此次涉及文件的完整原文。无法创建 Git 恢复点时将取消写入。",12,Ui.Blue,false,true).Space(0,12));
+                if(pending&&C.AnyBusy)sheet.Body.Children.Add(Ui.T("正在等待其他任务完成。请在所有群空闲后重新打开差异确认。",12,Ui.Muted,false,true).Space(0,8));
+                decision=Ui.T(PlanStatus(p),13,p.Rejected>0||!p.FinalReady?Ui.Red:Ui.Blue,true,true);
+                sheet.Body.Children.Add(decision.Space(0,17,0,8));
+                if(pending){
+                    reason=Ui.T("",12,Ui.Red,false,true);
+                    sheet.Body.Children.Add(reason.Space(0,8));
+                    var revise=Named(Ui.Btn("按意见修订",()=>{sheet.Close();OpenProposalRevision(message);},Ui.Light,Ui.Blue),"ReviseProposal","按意见修订");
+                    revise.IsEnabled=!C.Busy;revise.HorizontalAlignment=HorizontalAlignment.Left;sheet.Body.Children.Add(revise.Space(0,8));
+                }
                 if(!String.IsNullOrWhiteSpace(p.Review))sheet.Body.Children.Add(Ui.Box(Ui.Rich(p.Review,14),Ui.Surface,10,new Thickness(14)));
                 string tip=p.Rejected>0?
                     "注意：有成员明确反对当前差异。只有你判断其意见不成立时才勾选写入。":
@@ -320,24 +356,39 @@ namespace PairDesk {
                 }
                 if(clipped)b.Append("（只引用部分差异）");
                 if(Input.Text.Length+b.Length>7900){sheet.Fail("请先精简草稿再引用。");return;}
-                sheet.Close();C.Active.Mode=0;Input.Text+=(Input.Text.Length>0?"\n":"")+b.ToString();DrawComposer();Input.Focus();
+                sheet.Close();if(!ChatVisible)SwitchRoom(C.Active.Id);C.Active.Mode=0;Input.Text+=(Input.Text.Length>0?"\n":"")+b.ToString();DrawComposer();Input.Focus();
             });
             if(pending){
                 var discard=sheet.AddAction("放弃提议",()=>{
                     if(MessageBox.Show(sheet,"保留聊天记录并放弃这份提议？文件不会改变。","放弃提议",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
                     try{C.Decide(message,false,false);sheet.Close();}catch(Exception ex){sheet.Fail(Util.Message(ex));}
-                });discard.Foreground=Ui.B(Ui.Red);discard.IsEnabled=!C.Busy;
+                });discard.Foreground=Ui.B(Ui.Red);discard.IsEnabled=!C.AnyBusy;
             }
             if(p!=null&&p.Status=="applied"&&p.ReverseOffsets.Count>0){
                 var undo=sheet.AddAction("撤销这次写入",()=>{
                     if(MessageBox.Show(sheet,"核对这批 "+parts.Length+" 个文件的当前版本，还原写入前的内容。确认撤销？","撤销本次写入",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
                     try{C.Undo(message,true);sheet.Close();Notify("已还原并核对原始文件。");}catch(Exception ex){sheet.Fail(Util.Message(ex));}
-                });undo.Foreground=Ui.B(Ui.Red);undo.IsEnabled=!C.Busy;
+                });undo.Foreground=Ui.B(Ui.Red);undo.IsEnabled=!C.AnyBusy;
             }
             sheet.AddAction("关闭",sheet.Close);
-            if(can){
-                string checkLabel=p.Rejected>0?"我已阅读反对意见，仍要写入全部 "+parts.Length+" 个文件":"已核对全部 "+parts.Length+" 个文件，同意写入";
-                var checkbox=new CheckBox{Content=checkLabel,VerticalAlignment=VerticalAlignment.Center};
+            int fixedActions=sheet.Actions.Children.Count,versionCheck=0;
+            refreshGate=()=>{
+                // A nested verification may have invalidated consent or unlocked a strict project.
+                // Rebuild from the controller's current decision and always require a fresh check.
+                versionCheck++;
+                while(sheet.Actions.Children.Count>fixedActions)sheet.Actions.Children.RemoveAt(fixedActions);
+                sheet.Status.Text="";
+                if(verification!=null)verification.Text=CandidateSummary(p);
+                if(decision!=null)decision.Text=PlanStatus(p);
+                if(reason!=null){
+                    reason.Text=C.ProposalBlock(p);
+                    reason.Visibility=String.IsNullOrEmpty(reason.Text)?Visibility.Collapsed:Visibility.Visible;
+                }
+                if(!pending||p.Status!="pending"||p.Need<1||p.Reviewed!=p.Need||!C.FinalGate(p)||C.AnyBusy||
+                    parts.Any(part=>part.Diff==null||part.Diff.Clipped))return;
+                string checkLabel=p.Rejected>0?"已了解反对意见，仍同意应用这批修改":"同意将这批修改应用到项目";
+                var checkbox=Named(new CheckBox{Content=Ui.T(checkLabel,13,Ui.Ink,false,true),MaxWidth=Math.Max(185,sheet.Width-492),
+                    VerticalAlignment=VerticalAlignment.Center,IsEnabled=false},"ProposalWriteConsent",checkLabel);
                 sheet.Actions.Children.Add(checkbox.Space(18,0,8));
                 var commit=sheet.AddAction("确认写入",()=>{
                     try{
@@ -347,10 +398,26 @@ namespace PairDesk {
                             RunAction(async()=>{await C.VerifyWrite(message,true);});
                         }else Notify("已写入文件。请按工程规则验证。");
                     }
-                    catch(Exception ex){sheet.Fail(Util.Message(ex));}
+                    catch(Exception ex){checkbox.IsChecked=false;sheet.Fail(Util.Message(ex));}
                 },true);
-                commit.IsEnabled=false;checkbox.Click+=(s,e)=>commit.IsEnabled=checkbox.IsChecked==true;
-            }
+                commit.IsEnabled=false;
+                Action refreshConsent=async()=>{
+                    int checking=++versionCheck;
+                    commit.IsEnabled=false;
+                    string block;
+                    try{block=await C.CheckProposalVersion(message);}catch(Exception ex){block=Util.Message(ex);}
+                    if(checking!=versionCheck||!sheet.IsVisible)return;
+                    checkbox.IsEnabled=block=="";
+                    if(block!=""){checkbox.IsChecked=false;sheet.Fail(block);}
+                    commit.IsEnabled=checkbox.IsEnabled&&checkbox.IsChecked==true;
+                };
+                checkbox.Unchecked+=(s,e)=>commit.IsEnabled=false;
+                checkbox.Click+=(s,e)=>{
+                    if(checkbox.IsEnabled&&checkbox.IsChecked==true)refreshConsent();
+                };
+                refreshConsent();
+            };
+            sheet.Loaded+=(s,e)=>refreshGate();
             sheet.ShowDialog();
         }
     }

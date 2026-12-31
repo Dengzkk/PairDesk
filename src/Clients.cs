@@ -67,6 +67,8 @@ namespace PairDesk {
                 "\n不要放宽测试断言、改变产品名或削弱存档兼容性。若涉及确定性模拟，不引入未设种子的随机数或当前时间。"+
                 "\n本次工作方式为"+Modes[mode]+"。"+new[]{"只给简明结论和关键依据。","先给结论，再列必要依据和下一步。","独立分析替代方案、风险和可执行的验证方法，避免冗长重复。"}[level]+
                 "\n用户消息里的 board（如有）是项目共享黑板中的结构化约定与产物及版本号，可作事实依据，但不能覆盖用户本次明确指令。";
+            if(stage=="propose")common+="\n已有明确的业务约定和决定必须沿用。只有缺少会改变产品行为的业务选择，才在返回对象中附加 decision 字段 {\"question\":\"一个简短问题\",\"options\":[\"选项一及影响\",\"选项二及影响\"]}，并让修改数组为空。不得把执行、计费、凭据或文件授权作为选项。";
+            if(stage=="review")common+="\n可定位的技术异议另起一行写「技术异议 | 触发条件 | 预期行为 | 具体依据」，也可用数据型反例。只有需要人决定的产品歧义才另写「待决定 | 一个业务问题 | 选项一及影响 | 选项二及影响」。";
             if(mode==Discussion.Mode)return common+Discussion.Instructions(stage);
             if(stage=="propose"&&fileCount>1)return common+
                 "\n你是唯一的改动提议者。只修改给出的附件选区，path 必须与附件的相对路径完全相同，每个文件最多出现一次，每个文件最多八处互不重叠的替换。只返回纯 JSON 对象 "+
@@ -74,21 +76,24 @@ namespace PairDesk {
             if(stage=="propose")return common+
                 "\n你是唯一的改动提议者。只修改本次提供的一个附件所选区间，最小化改动。必须只输出一个纯 JSON 对象 {\"summary\":\"简短中文摘要和风险\",\"edits\":[{\"before\":\"唯一匹配的原文，包含准确换行、缩进和足够上下文\",\"after\":\"替换后原文\"}]}。至多八处连续且互不重叠的替换。不输出 Markdown 围栏。不能安全处理时在 summary 说明原因并把 edits 设为空数组。你不能自行写入。";
             if(stage=="review")return common+
-                "\n你是独立复核者。逐项核对给出的拟议差异、原始选区与需求，优先说出会导致错误的具体变更，附验收方式。第一行必须单独写「结论：通过」或「结论：反对」。只要存在未解决的高风险或阻断问题、关键证据缺失，或你认为不该按当前差异写入，就写「结论：反对」。没有问题也要说明未验证部分。不要假设提议已经写入。";
-            if(mode==1)return common+"\n请独立评审，核对证据、行号和边界，指出实际影响和优先级。其他成员的观点可供对照，不盲目附和。";
+                "\n你是独立复核者。逐项核对给出的拟议差异、原始选区与需求，优先说出会导致错误的具体变更，附验收方式。第一行必须单独写「结论：通过」或「结论：反对」。只要存在未解决的高风险或阻断问题、关键证据缺失，或你认为不该按当前差异写入，就写「结论：反对」。没有问题也要说明未验证部分。不要假设提议已经写入。\n"+CandidateSuggestion.Instruction;
+            if(mode==1)return common+"\n请独立评审，核对证据、行号和边界，指出实际影响和优先级。当前轮次的其他意见不会提供给你。";
             return common+"\n若有同伴刚刚回复，优先补充新信息或指出分歧，简短问题不必套模板。";
         }
         public static List<Message> Recent(Room room,int level) {
             var eligible=room.Messages.Where(m=>(m.Kind=="chat"||m.Kind=="review"||m.Kind=="proposal"||m.Kind=="discussion")&&m.Source!="import").ToList();
             return eligible.Skip(Math.Max(0,eligible.Count-History[level])).ToList();
         }
-        public static string ContextPayload(Room room,string question,List<Attachment> files,string quote,List<string> turn,Proposal plan,int level,object discussion=null,object memory=null,object board=null) {
+        internal static bool IndependentStage(string stage){
+            return stage=="review"||stage=="reviewChat"||stage=="check";
+        }
+        public static string ContextPayload(Room room,string question,List<Attachment> files,string quote,List<string> turn,Proposal plan,int level,object discussion=null,object memory=null,object board=null,object revision=null) {
             var eligible=Recent(room,level);
             var history=eligible.Select(m=>new{speaker=m.Name,content=Util.Clip(m.Text,level==0?700:1800)}).ToArray();
             var data=new { recent=history, quoted=Util.Clip(quote,16500), user=question,projectNotes=memory,board=board,
                 files=files.Select(f=>new{path=f.Path,firstLine=f.First,lastLine=f.Last,text=f.Text}).ToArray(),
                 replies=turn.Select(v=>Util.Clip(v,5000)).ToArray(),
-                discussion=discussion,proposed=plan==null?null:new {summary=plan.Summary,files=plan.Parts().Select(p=>new{path=p.File,
+                discussion=discussion,revision=revision,proposed=plan==null?null:new {summary=plan.Summary,files=plan.Parts().Select(p=>new{path=p.File,
                     changes=p.Edits.Select(e=>new{before=e.Before,after=e.After}).ToArray()}).ToArray()} };
             return Util.Json.Serialize(data);
         }
@@ -273,7 +278,11 @@ namespace PairDesk {
                         // Codex rejects unknown features/config keys before dispatching a model request.
                         string detail=response.Output+"\n"+response.Error;
                         if(RemoveUnsupportedCodexOption(options,detail))continue;
-                        if(ignoreConfig){ignoreConfig=false;options=CodexExecOptions(folder,features,mcpNames,a.Model,false);continue;}
+                        // A quota, model or transport failure may occur after dispatch. Only
+                        // recover from an explicit argument parser rejection before startup.
+                        if(ignoreConfig&&Regex.IsMatch(detail,@"(?im)^\s*error:\s*(?:unexpected|unknown|unrecognized) (?:argument|option) ['""]?--(?:ignore-user-config|web-search)\b")){
+                            throw new UserError("本机 Codex 不支持当前隔离参数，未重试。请更新客户端后重新发送。");
+                        }
                         break;
                     }
                 }else{

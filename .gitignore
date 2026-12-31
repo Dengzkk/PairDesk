@@ -1,6 +1,10 @@
 LocalData/
+LocalData.migrated-backup*/
+Snapshots/
+daily-usage.json
 *.exe
 QA/
+bin/
 QA*/
 *.log
 *.pdb

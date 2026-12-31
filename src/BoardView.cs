@@ -45,7 +45,7 @@ namespace PairDesk {
         internal void BoardEditor(BoardItem item, string presetKind, string presetTitle, string presetBody) {
             bool isNew = item == null;
             var d = new Sheet(this, isNew ? "新建黑板产物" : "编辑黑板 · " + item.Title, 680, 740);
-            if (!isNew) d.Body.Children.Add(Ui.T("当前版本 v" + item.Version + " · 只有标题或正文变化才会生成新版本；修改不影响项目文件。", 11.5, Ui.Muted, false, true).Space(0, 0, 0, 12));
+            if (!isNew) d.Body.Children.Add(Ui.T("当前版本 v" + item.Version + " · 修改标题、分类或正文会生成新版本。共享开关独立保存。", 11.5, Ui.Muted, false, true).Space(0, 0, 0, 12));
             string currentKind = item != null ? item.Kind : presetKind;
             var kinds = Controller.BoardKinds.Contains(currentKind) ? Controller.BoardKinds : Controller.BoardKinds.Concat(new[] { currentKind }).ToArray();
             var kindBox = Ui.Options(kinds, Math.Max(0, Array.IndexOf(kinds, currentKind))); kindBox.Name = "BoardKindBox";
@@ -89,6 +89,18 @@ namespace PairDesk {
             var d = new Sheet(this, "黑板版本历史 · " + item.Title, 680, 680);
             d.Body.Children.Add(Ui.T("每次内容更新都有独立版本号；回滚不删历史，而是基于旧版本内容生成一个新版本（最多保留最近 25 版）。", 11.5, Ui.Muted, false, true).Space(0, 0, 0, 12));
             var hist = item.History.OrderByDescending(h => h.Version).ToList();
+            if(hist.Count>1){
+                var pick=Ui.G("*,12,*,a");
+                var from=Ui.Options(hist.Select(h=>"v"+h.Version),1);
+                var to=Ui.Options(hist.Select(h=>"v"+h.Version),0);
+                pick.Put(from);pick.Put(to,2);
+                pick.Put(Ui.Btn("对比两版",()=>{
+                    if(from.SelectedIndex==to.SelectedIndex){d.Fail("请选择两个不同的版本。");return;}
+                    int x=hist[from.SelectedIndex].Version,y=hist[to.SelectedIndex].Version;
+                    DiffDialog("黑板 · "+item.Title,C.BoardItemDiff(item,x,y),"v"+x+" → v"+y,null);
+                },Ui.Light,Ui.Blue).Space(10),3);
+                d.Body.Children.Add(pick.Space(0,0,0,12));
+            }
             foreach (var rev in hist) {
                 var r = rev;
                 var col = Ui.Col();
@@ -104,6 +116,7 @@ namespace PairDesk {
                     }, "", Ui.Blue).Padded(6, 2), 1);
                 }
                 col.Children.Add(head.Space(0, 0, 0, 6));
+                col.Children.Add(Ui.T(String.IsNullOrEmpty(r.Title)?"旧版仅保留正文":r.Kind+"  ·  "+r.Title,12.5,Ui.Ink,true,true).Space(0,0,0,4));
                 col.Children.Add(Ui.T("说明：" + r.Note, 11.5, Ui.Muted, false, true).Space(0, 0, 0, 5));
                 col.Children.Add(Ui.T(Util.Clip(r.Content.Replace("\r", " "), 140), 11, Ui.Muted, false, true));
                 if (r.Version != item.Version) {

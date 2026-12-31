@@ -42,6 +42,7 @@ namespace PairDesk {
             return result;
         }
         public async Task<TestReport> VerifyWrite(Message source, bool autoRepair) {
+            if(boundRoom==null)return await Bind().VerifyWrite(source,autoRepair);
             EnsureFree();
             Util.Require(!Scanning, "工作区正在更新，请稍后运行测试。");
             Util.Require(!Project.Personal, "自由聊天没有绑定项目目录，不能运行项目测试。");
@@ -62,9 +63,11 @@ namespace PairDesk {
                 try {
                     Capture cap = await Task.Run(() => RunShellCommand(folder, command, timeout, cts.Token));
                     sw.Stop();
+                    string combined=cap.Output+(String.IsNullOrWhiteSpace(cap.Error)?"":"\n"+cap.Error);
+                    bool redacted=Util.Sensitive(combined);
                     report = new TestReport {
                         Command = command, ExitCode = cap.ExitCode, Milliseconds = sw.ElapsedMilliseconds,
-                        Output = Tail(cap.Output + (String.IsNullOrWhiteSpace(cap.Error) ? "" : "\n" + cap.Error), 5000),
+                        Redacted=redacted,Output=redacted?"输出疑似含有凭据，已隐藏并阻止回传。":Tail(combined,5000),
                         Status = cap.ExitCode == 0 && !cap.Truncated ? "passed" : "failed"
                     };
                     if (cap.Truncated && cap.ExitCode == 0) report.Status = "failed";
@@ -87,8 +90,8 @@ namespace PairDesk {
                 Active.Messages.Add(new Message { Sender = "system", Name = "自动测试", Kind = "test",
                     Text = text, Test = report, Request = source.Id });
                 Save(); Updated();
-                bool shouldAuto = autoRepair && report.Status == "failed" && !cts.IsCancellationRequested
-                    && source.Proposal.RepairDepth < 1 && State.AutoRepair;
+                bool shouldAuto = autoRepair && !report.Redacted && report.Status == "failed" && !cts.IsCancellationRequested
+                    && source.Proposal.RepairDepth < 1 && !source.Proposal.AutoRepairStarted && State.AutoRepair;
                 if (shouldAuto) {
                     try {
                         await RepairCore(source, report, cts.Token, true);
@@ -99,9 +102,10 @@ namespace PairDesk {
                         Active.Messages.Add(new Message { Sender = "system", Kind = "error", Name = "自动测试", Text = msg });
                         Save(); Updated();
                     }
-                } else if (report.Status == "failed" && autoRepair && source.Proposal.RepairDepth >= 1) {
+                } else if (report.Status == "failed" && !report.Redacted && autoRepair &&
+                    (source.Proposal.RepairDepth >= 1 || source.Proposal.AutoRepairStarted)) {
                     Active.Messages.Add(new Message { Sender = "system", Kind = "notice",
-                        Text = "这轮已是自动修复后的再次写入，不再自动循环；如仍失败，可手动点击「让主笔修复报错」。" });
+                        Text = "此提议链已发起过拟修，不再自动循环。如仍失败，可手动点击「让主笔修复报错」。" });
                     Save(); Updated();
                 }
             } finally {
@@ -121,6 +125,7 @@ namespace PairDesk {
             return "…（只保留末尾输出）…\n" + cut;
         }
         public async Task<Message> RepairTestFailure(Message testMessage) {
+            if(boundRoom==null)return await Bind().RepairTestFailure(testMessage);
             EnsureFree();
             Util.Require(testMessage != null && Active.Messages.Contains(testMessage) && testMessage.Kind == "test"
                 && testMessage.Test != null && testMessage.Test.Status == "failed", "只能针对失败的测试记录发起修复。");
@@ -149,88 +154,55 @@ namespace PairDesk {
             }
         }
         async Task<Message> RepairCore(Message source, TestReport report, CancellationToken token, bool countedRound) {
+            Util.Require(!report.Redacted,"测试输出疑似含有凭据，不能回传。请清理后重新测试。");
             var p = source.Proposal;
             var members = Members().Where(a => a.Configured()).ToList();
-            var lead = members.FirstOrDefault(a => a.Name == p.Author && a.CanModify) ?? members.FirstOrDefault(a => a.CanModify);
-            Util.Require(lead != null, "当前群没有有「改代码」权限的可用助手。");
-            var reviewers = members.Where(a => a.Id != lead.Id && a.CanReview).ToList();
-            Util.Require(reviewers.Count >= 1 && reviewers.Count <= 7, "测试修复需要主笔加至少一位复核助手（共 2 位以上）。");
+            var request=Active.Messages.FirstOrDefault(m=>m.Id==source.Request);
+            var test=Active.Messages.LastOrDefault(m=>m.Request==source.Id&&m.Test==report);
+            Util.Require(request!=null&&request.Round!=null&&test!=null,"缺少原任务或测试记录，请重新核对。");
+            var original=request.ChangeScope;
+            if(original!=null){
+                string changed=ScopeChanges(original,Active).FirstOrDefault();
+                Util.Require(changed==null,changed+"，请重新核对后发起修订。");
+            }
+            var lead=members.FirstOrDefault(a=>a.Id==source.Sender&&a.CanModify&&!a.FinalApprover);
+            Util.Require(lead!=null,"原主笔不可用或已无改码权限，请手动重新发起。");
+            var reviewers=request.Round.Skip(1).Select(t=>members.FirstOrDefault(a=>a.Id==t.AgentId&&a.CanReview)).ToList();
+            Util.Require(reviewers.All(a=>a!=null)&&RequiredFinals(Active).All(a=>reviewers.Contains(a))&&
+                p.FinalIds.All(id=>reviewers.Any(a=>a.Id==id&&a.FinalApprover)),"原复核或终审人员已变化，请重新发起修改。");
+            Util.Require(reviewers.Count>=1&&reviewers.Count<=7,"测试修复需要主笔加至少一位复核助手（共 2 位以上）。");
             await Refresh(true);
-            var attachments = new List<Attachment>();
-            foreach (var part in p.Parts()) {
-                var f = Project.Read(part.File, true);
-                int totalLines = f.LineCount;
-                int first = 1, last = totalLines;
-                if (f.Text.Length > Clients.Context[1]) {
-                    last = Math.Min(totalLines, 400);
-                }
-                string text = f.Range(first, last);
-                attachments.Add(new Attachment { Path = part.File, Hash = f.Hash, First = first, Last = last, Text = text });
-            }
-            string originalQuestion = Active.Messages.FirstOrDefault(m => m.Id == source.Request && m.Sender == "user") != null
-                ? Active.Messages.First(m => m.Id == source.Request && m.Sender == "user").Text : p.Summary;
-            var all = new List<Agent>(); all.Add(lead); all.AddRange(reviewers);
-            CurrentRound = all.Select(a => new RoundMember { AgentId = a.Id, Name = a.Name }).ToList();
-            for (int i = 0; i < CurrentRound.Count; i++) CurrentRound[i].Status = i == 0 ? "拟改中" : "排队中";
-            Proposal plan = null;
-            var prior = new List<string>();
-            for (int idx = 0; idx < all.Count; idx++) {
-                token.ThrowIfCancellationRequested();
-                var a = all[idx];
-                string stage = idx == 0 ? "propose" : "review";
-                CurrentRound[idx].Status = idx == 0 ? "拟改中" : "复核中";
-                ActiveAgent = a.Id; StartTime = DateTime.UtcNow;
-                Progress = a.Name + (stage == "propose" ? " 正在根据报错拟修" : " 正在复核修复");
-                ProgressChanged();
-                string extra = idx == 0
-                    ? "\n这是一次针对写入后测试失败的修复提议。原工作要求：" + Util.Clip(originalQuestion, 3000)
-                      + "\n测试命令：" + report.Command + "\n退出码：" + report.ExitCode
-                      + "\n失败输出（可能不完整）：\n" + Util.Clip(report.Output, 12000)
-                      + "\n请根据当前附件内容（已包含上次写入结果）给出最小修复。"
-                    : "\n背景：这是对测试失败后的修复提议的独立复核。测试命令 " + report.Command + " 上次退出码 " + report.ExitCode + "。";
-                try {
-                    string payload = Clients.ContextPayload(new Room { Messages = Active.Messages.ToList() }, "修复测试失败：" + p.Summary + extra,
-                        attachments, "", prior, plan, 1, null, SharedNotes(), BoardContext());
-                    string system = Clients.SystemPrompt(a, 2, 1, stage, attachments.Count);
-                    var answer = await InvokeMember(a, system, payload, 1, stage, token);
+            var workspace=Project;
+            var attachments=await Task.Run(()=>{
+                var files=new List<Attachment>();
+                foreach(var part in p.Parts()){
                     token.ThrowIfCancellationRequested();
-                    var msg = new Message { Sender = a.Id, Name = a.Name, Color = a.Color, Text = answer.Text,
-                        Model = answer.Model, Tokens = answer.Tokens, Request = source.Request };
-                    if (stage == "propose") {
-                        plan = ParseProposal(attachments, answer.Text, a.Name, reviewers.Count);
-                        plan.RepairDepth = p.RepairDepth + 1;
-                        plan.FinalNeed = reviewers.Count(r => r.FinalApprover);
-                        msg.Text = plan.Summary; msg.Kind = plan.Edits.Count > 0 ? "proposal" : "notice";
-                        if (plan.Edits.Count > 0) { msg.Proposal = plan; msg.File = plan.File; } else { msg.Proposal = null; msg.Kind = "notice"; msg.Text = "主笔判断当前代码无需再改：" + plan.Summary; }
-                    } else {
-                        msg.Kind = "review";
-                        if (plan != null) { plan.AddReview(a.Name, answer.Text, a.FinalApprover, a.Id); if (plan.Reviewed == plan.Need) plan.Status = "pending"; }
-                    }
-                    Active.Messages.Add(msg);
-                    if (msg.Proposal != null || stage != "propose") prior.Add(msg.Id);
-                    CurrentRound[idx].ReplyId = msg.Id;
-                    CurrentRound[idx].Status = stage == "review" ? "已复核" : (plan != null && plan.Edits.Count > 0 ? "已提议" : "无改动");
-                    Active.Log("测试修复 · " + a.Name, (answer.Milliseconds / 1000.0).ToString("0.0") + " 秒", "success");
-                    Save(); Updated();
-                    if (stage == "propose" && plan.Edits.Count == 0) break;
-                } catch (OperationCanceledException) { throw; }
-                catch (Exception ex) {
-                    string err = Util.Message(ex);
-                    CurrentRound[idx].Status = "失败";
-                    Active.Messages.Add(new Message { Sender = "system", Kind = "error", Name = a.Name, Text = a.Name + " · " + err });
-                    Active.Log("测试修复未完成 · " + a.Name, err, "error");
-                    Save(); Updated();
-                    if (stage == "propose") break;
+                    var f=workspace.Read(part.File,true);
+                    Util.Require(f.Hash==part.AfterHash,"写入后文件又有变化，请重新选择待修复范围。");
+                    int first=part.SelectionFirst,last=part.SelectionLast;
+                    Util.Require(first>=1&&last>=first&&last<=f.LineCount,"原提议没有可用选区，请手动重新选择。");
+                    string text=f.Range(first,last);
+                    Util.Require(files.Sum(x=>x.Text.Length)+text.Length<=Clients.Context[1],"原选区超出修复上限，请手动缩小选区。");
+                    files.Add(new Attachment{Path=part.File,Hash=f.Hash,First=first,Last=last,Text=text});
                 }
-            }
-            if (plan != null && plan.Diff != null) {
-                if (plan.Reviewed != plan.Need) plan.Status = "incomplete";
-            }
-            foreach (var m in CurrentRound) if (m.Status == "拟改中" || m.Status == "复核中" || m.Status == "排队中") m.Status = "已跳过";
-            CurrentRound = null;
-            Save(); Updated();
-            var found = Active.Messages.LastOrDefault(m => m.Request == source.Request && m.Proposal == plan && plan != null && plan.Edits.Count > 0);
-            return found;
+                return files;
+            },token);
+            token.ThrowIfCancellationRequested();
+            var projectTask=State.ProjectTasks.FirstOrDefault(t=>t.RoomId==Active.Id);
+            if(projectTask!=null)await Task.Run(()=>ProjectScope.CheckReuse(workspace,projectTask,attachments,token),token);
+            var all=new List<Agent>{lead};all.AddRange(reviewers);
+            var scope=CaptureScope(all,attachments,1,original==null?null:original.BoardIds,original==null?null:original.MemoryIds,original!=null&&original.FullBoard);
+            scope.TestId=test.Id;scope.PreviousId=source.Id;scope.Version=p.Version+1;
+            scope.ReviewId=p.ReviewId;scope.RepairDepth=p.RepairDepth+1;
+            var repair=new Message{Sender="system",Name=countedRound?"自动拟修":"手动拟修",Kind="notice",
+                Mode="写入后拟修 · 标准",Text="修复测试失败："+p.Summary+"。根据失败记录与当前附件给出最小修复，仍需独立复核和用户确认。",ChangeScope=scope};
+            // The test record and selected post-write lines are the complete evidence here.
+            // A fresh request ID prevents old reviews from being attached to this candidate.
+            // Exchange persists this admission together with the repair request before
+            // the first invocation. Re-running a test, including after restart, is free
+            // of further automatic model calls for the same write.
+            if(countedRound)p.AutoRepairStarted=true;
+            return await Exchange(repair,new Room(),all,attachments,2,1,"",Running);
         }
     }
 }

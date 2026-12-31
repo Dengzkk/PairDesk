@@ -5,12 +5,18 @@
     <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
     <Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
     <Setter Property="UseLayoutRounding" Value="True"/>
-    <Setter Property="Background" Value="#FFFFFF"/>
-    <Setter Property="Foreground" Value="#202D43"/>
+    <Setter Property="Background" Value="{DynamicResource PairDesk.Canvas}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Ink}"/>
+  </Style>
+  <Style x:Key="KeyboardRing">
+    <Setter Property="Control.Template"><Setter.Value>
+      <ControlTemplate><Border Margin="-3" CornerRadius="10" BorderThickness="2" BorderBrush="{DynamicResource PairDesk.Focus}"/></ControlTemplate>
+    </Setter.Value></Setter>
   </Style>
   <Style TargetType="Button">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardRing}"/>
     <Setter Property="Padding" Value="11,7"/>
-    <Setter Property="Foreground" Value="#43556F"/>
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Muted}"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Background" Value="Transparent"/>
@@ -29,9 +35,9 @@
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="Background" Value="#166B8FF5"/></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter TargetName="hover" Property="Background" Value="#33618BF0"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="outer" Property="BorderBrush" Value="#8FAEFF"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="Background" Value="{DynamicResource PairDesk.Hover}"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="hover" Property="Background" Value="{DynamicResource PairDesk.Pressed}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="outer" Property="BorderBrush" Value="{DynamicResource PairDesk.Focus}"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="outer" Property="Opacity" Value="0.48"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -41,11 +47,11 @@
   <Style TargetType="TextBox">
     <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
     <Setter Property="FontSize" Value="14"/>
-    <Setter Property="Foreground" Value="#20314B"/>
-    <Setter Property="CaretBrush" Value="#3158DB"/>
-    <Setter Property="SelectionBrush" Value="#A8C4FF"/>
-    <Setter Property="BorderBrush" Value="#DDE3EF"/>
-    <Setter Property="Background" Value="White"/>
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Ink}"/>
+    <Setter Property="CaretBrush" Value="{DynamicResource PairDesk.Ink}"/>
+    <Setter Property="SelectionBrush" Value="{DynamicResource PairDesk.Selection}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PairDesk.Edge}"/>
+    <Setter Property="Background" Value="{DynamicResource PairDesk.Canvas}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Padding" Value="10,8"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -56,33 +62,118 @@
             <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="0"/>
           </Border>
           <ControlTemplate.Triggers>
-           <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="border" Property="BorderBrush" Value="#7998EE"/></Trigger>
-           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="border" Property="Background" Value="#F2F4F8"/></Trigger>
+           <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource PairDesk.Focus}"/></Trigger>
+           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="border" Property="Background" Value="{DynamicResource PairDesk.Surface}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
   <Style TargetType="PasswordBox">
+    <Setter Property="Background" Value="{DynamicResource PairDesk.Canvas}"/>
+    <Setter Property="SelectionBrush" Value="{DynamicResource PairDesk.Selection}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Ink}"/>
+    <Setter Property="CaretBrush" Value="{DynamicResource PairDesk.Ink}"/>
     <Setter Property="Padding" Value="10,8"/>
-    <Setter Property="BorderBrush" Value="#DDE3EF"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PairDesk.Edge}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="PasswordBox">
-          <Border x:Name="outline" CornerRadius="8" BorderBrush="{TemplateBinding BorderBrush}" Background="White" Padding="{TemplateBinding Padding}" BorderThickness="1">
+          <Border x:Name="outline" CornerRadius="8" BorderBrush="{TemplateBinding BorderBrush}" Background="{DynamicResource PairDesk.Canvas}" Padding="{TemplateBinding Padding}" BorderThickness="1">
             <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
           </Border>
-          <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="outline" Property="BorderBrush" Value="#7998EE"/></Trigger></ControlTemplate.Triggers>
+          <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="outline" Property="BorderBrush" Value="{DynamicResource PairDesk.Focus}"/></Trigger></ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
+  <Style TargetType="Expander">
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Ink}"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Expander">
+          <StackPanel>
+            <ToggleButton x:Name="HeaderSite" Cursor="Hand" MinHeight="30" HorizontalAlignment="Left"
+                          FocusVisualStyle="{StaticResource KeyboardRing}" Foreground="{TemplateBinding Foreground}"
+                          Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border x:Name="band" CornerRadius="5" Padding="5,4,8,4" Background="Transparent">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <Path x:Name="arrow" Data="M 1,0 L 5,4 L 1,8" Stroke="{DynamicResource PairDesk.Muted}"
+                            StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                            VerticalAlignment="Center" HorizontalAlignment="Left" RenderTransformOrigin="0.5,0.5"/>
+                      <ContentPresenter Grid.Column="1" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                    </Grid>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                      <Setter TargetName="arrow" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+                    </Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="band" Property="Background" Value="{DynamicResource PairDesk.Hover}"/></Trigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="band" Property="Background" Value="{DynamicResource PairDesk.Pressed}"/></Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+            <ContentPresenter x:Name="expanded" Visibility="Collapsed" Margin="0,6,0,0"/>
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsExpanded" Value="True"><Setter TargetName="expanded" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="HeaderSite" Property="Opacity" Value="0.56"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="ContextMenu">
+    <Setter Property="Background" Value="{DynamicResource PairDesk.Canvas}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Ink}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PairDesk.Edge}"/>
+  </Style>
+  <Style TargetType="MenuItem">
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Ink}"/>
+    <Style.Triggers>
+      <Trigger Property="Role" Value="SubmenuItem">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+              <Border x:Name="row" Background="Transparent" CornerRadius="5" Padding="8,7,12,7" MinHeight="32">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="25"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <ContentPresenter ContentSource="Icon" VerticalAlignment="Center"/>
+                  <Path x:Name="check" Visibility="Collapsed" Data="M 0,4 L 4,8 L 12,0" Stroke="{DynamicResource PairDesk.Ink}"
+                        StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                  <ContentPresenter ContentSource="Header" Grid.Column="1" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                  <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="8,0,0,0" Foreground="{DynamicResource PairDesk.Muted}"/>
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="check" Property="Visibility" Value="Visible"/></Trigger>
+                <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource PairDesk.Selected}"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="row" Property="Opacity" Value="0.5"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style TargetType="ToolTip">
+    <Setter Property="Background" Value="{DynamicResource PairDesk.Canvas}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Ink}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PairDesk.Edge}"/>
+    <Setter Property="Padding" Value="9,6"/>
+  </Style>
   <Style TargetType="ComboBox">
     <Setter Property="Padding" Value="10,7"/>
-    <Setter Property="Foreground" Value="#30415B"/>
-    <Setter Property="BorderBrush" Value="#DDE3EF"/>
-    <Setter Property="Background" Value="White"/>
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Ink}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PairDesk.Edge}"/>
+    <Setter Property="Background" Value="{DynamicResource PairDesk.Canvas}"/>
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="Template">
       <Setter.Value>
@@ -92,15 +183,18 @@
               <ToggleButton.Template>
                 <ControlTemplate TargetType="ToggleButton">
                   <Border x:Name="b" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Background="{TemplateBinding Background}" CornerRadius="8">
-                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontSize="11" Foreground="#72809A" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0"/>
+                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" FontSize="11" Foreground="{DynamicResource PairDesk.Muted}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0"/>
                   </Border>
-                  <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#9EAFD7"/></Trigger></ControlTemplate.Triggers>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource PairDesk.Muted}"/></Trigger>
+                    <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ComboBox}}" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource PairDesk.Focus}"/></DataTrigger>
+                  </ControlTemplate.Triggers>
                 </ControlTemplate>
               </ToggleButton.Template>
             </ToggleButton>
             <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="11,8,29,8" VerticalAlignment="Center"/>
-            <Popup Name="PART_Popup" Placement="Bottom" Focusable="False" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Fade">
-              <Border Margin="0,3,0,3" CornerRadius="8" BorderBrush="#DCE3F0" BorderThickness="1" Background="White" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+            <Popup Name="PART_Popup" Placement="Bottom" Focusable="False" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="None">
+              <Border Margin="0,3,0,3" CornerRadius="8" BorderBrush="{DynamicResource PairDesk.Divider}" BorderThickness="1" Background="{DynamicResource PairDesk.Canvas}" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
                 <ScrollViewer CanContentScroll="True" MaxHeight="300"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
               </Border>
             </Popup>
@@ -111,7 +205,7 @@
   </Style>
   <Style TargetType="ComboBoxItem">
     <Setter Property="Padding" Value="10,7"/>
-    <Setter Property="Foreground" Value="#2C3B55"/>
+    <Setter Property="Foreground" Value="{DynamicResource PairDesk.Ink}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ComboBoxItem">
@@ -119,16 +213,39 @@
             <ContentPresenter/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="#E6EEFF"/></Trigger>
-            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#EFF3FE"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource PairDesk.Selected}"/></Trigger>
+            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource PairDesk.Surface}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
   <Style TargetType="CheckBox">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardRing}"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="13"/>
-    <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#43556F"/>
+    <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{DynamicResource PairDesk.Muted}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <Grid Background="Transparent">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border x:Name="square" Width="16" Height="16" CornerRadius="4" Background="{DynamicResource PairDesk.Canvas}" BorderBrush="{DynamicResource PairDesk.Muted}" BorderThickness="1" VerticalAlignment="Center">
+              <Path x:Name="tick" Data="M 0,4 L 3.5,7.5 L 10,0" Stroke="{DynamicResource PairDesk.OnAccent}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </Border>
+            <ContentPresenter Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="square" Property="Background" Value="{DynamicResource PairDesk.Accent}"/>
+              <Setter TargetName="square" Property="BorderBrush" Value="{DynamicResource PairDesk.Accent}"/>
+              <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="square" Property="BorderBrush" Value="{DynamicResource PairDesk.Focus}"/><Setter TargetName="square" Property="BorderThickness" Value="2"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.56"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
   <Style TargetType="ScrollBar">
     <Setter Property="Width" Value="8"/><Setter Property="Background" Value="Transparent"/>
@@ -137,18 +254,25 @@
         <ControlTemplate TargetType="ScrollBar">
           <Grid Background="Transparent">
             <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
-              <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0"/></Track.DecreaseRepeatButton>
+              <Track.DecreaseRepeatButton><RepeatButton x:Name="decrease" Command="ScrollBar.PageUpCommand" Opacity="0"/></Track.DecreaseRepeatButton>
               <Track.Thumb>
                 <Thumb>
-                  <Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Margin="1" Background="#486D80A2" MinHeight="18"/></ControlTemplate></Thumb.Template>
+                  <Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Margin="1" Background="{DynamicResource PairDesk.Thumb}"/></ControlTemplate></Thumb.Template>
                 </Thumb>
               </Track.Thumb>
-              <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0"/></Track.IncreaseRepeatButton>
+              <Track.IncreaseRepeatButton><RepeatButton x:Name="increase" Command="ScrollBar.PageDownCommand" Opacity="0"/></Track.IncreaseRepeatButton>
             </Track>
           </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+              <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+              <Setter TargetName="decrease" Property="Command" Value="ScrollBar.PageLeftCommand"/>
+              <Setter TargetName="increase" Property="Command" Value="ScrollBar.PageRightCommand"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
-    <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Height" Value="9"/><Setter Property="Width" Value="Auto"/></Trigger></Style.Triggers>
+    <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Height" Value="11"/><Setter Property="Width" Value="Auto"/></Trigger></Style.Triggers>
   </Style>
 </ResourceDictionary>

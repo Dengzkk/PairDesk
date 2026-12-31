@@ -16,9 +16,11 @@ namespace PairDesk {
         public string Output;
         public string Error;
         public bool Truncated;
+        // Git's cat-file --batch uses byte lengths. Never split or re-encode binary records as text.
+        internal byte[] Bytes;
     }
 
-    public static class ProcessTree {
+    public static partial class ProcessTree {
         const uint Suspended = 4, NoWindow = 0x08000000, KillOnClose = 0x2000;
         const int LimitInfo = 9, AccountingInfo = 1;
         const uint Timeout = 258;
@@ -96,16 +98,17 @@ namespace PairDesk {
             return result.Append('\\', slashes * 2).Append('"').ToString();
         }
 
-        static Task<string> Drain(Stream stream, Capture result) {
+        static Task<string> Drain(Stream stream, Capture result, int limit, bool binary) {
             return Task.Factory.StartNew(delegate {
                 using (var data = new MemoryStream()) {
                     var buffer = new byte[8192];
                     int length;
                     while ((length = stream.Read(buffer, 0, buffer.Length)) > 0) {
-                        int keep = Math.Min(length, MaxStream - (int)data.Length);
+                        int keep = Math.Min(length, limit - (int)data.Length);
                         if (keep < length) result.Truncated = true;
                         data.Write(buffer, 0, keep);
                     }
+                    if(binary){result.Bytes=data.ToArray();return "";}
                     return Utf8.GetString(data.GetBuffer(), 0, (int)data.Length);
                 }
             }, TaskCreationOptions.LongRunning);
@@ -125,6 +128,11 @@ namespace PairDesk {
         }
 
         public static Capture Run(string exe, string[] args, string cwd, string input, int milliseconds, CancellationToken cancel) {
+            return Run(exe,args,cwd,input,milliseconds,cancel,MaxStream,false);
+        }
+
+        internal static Capture Run(string exe, string[] args, string cwd, string input, int milliseconds, CancellationToken cancel, int limit, bool binary) {
+            cancel.ThrowIfCancellationRequested();
             if (milliseconds < 1) throw new TimeoutException("Peer timed out before start.");
             var command = new StringBuilder(Quote(exe));
             foreach (string arg in args) command.Append(' ').Append(Quote(arg));
@@ -153,8 +161,8 @@ namespace PairDesk {
                     stdin.DisposeLocalCopyOfClientHandle();
                     stdout.DisposeLocalCopyOfClientHandle();
                     stderr.DisposeLocalCopyOfClientHandle();
-                    var outTask = Drain(stdout, output);
-                    var errTask = Drain(stderr, output);
+                    var outTask = Drain(stdout, output,limit,binary);
+                    var errTask = Drain(stderr, output,MaxStream,false);
                     Check(ResumeThread(pi.thread) != UInt32.MaxValue);
                     var writer = Task.Factory.StartNew(delegate {
                         try {

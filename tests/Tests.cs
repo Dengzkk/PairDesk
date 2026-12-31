@@ -59,24 +59,35 @@ namespace PairDesk {
         static Button FindBtn(DependencyObject el,string name){
             return Find<Button>(el).First(b=> (b.Content as string)==name||Find<TextBlock>(b).Any(t=>t.Text==name));
         }
-        static async Task TestSheet(Action open,Action<Sheet> act){
+        static Task TestSheet(Action open,Action<Sheet> act){
+            return TestSheetAsync(open,s=>{act(s);return Task.FromResult(true);});
+        }
+        static async Task TestSheetAsync(Action open,Func<Sheet,Task> act){
             Exception error=null;
             bool visited=false;
+            // A menu closes as it opens a child dialog. Its ShowDialog can return
+            // before the nested test resumes, even though the child was exercised.
+            var finished=new TaskCompletionSource<bool>();
             var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(360)};
             int polls=0;
-            timer.Tick+=(s,e)=>{
+            timer.Tick+=async(s,e)=>{
                 var sheet=app.Windows.OfType<Sheet>().LastOrDefault(w=>w.IsVisible);
                 if(sheet==null && polls++<8)return;
                 timer.Stop();
-                try{if(sheet==null)throw new Exception("Sheet did not open");act(sheet);visited=true;}catch(Exception ex){error=ex;}
-                finally{if(sheet!=null&&sheet.IsVisible)sheet.Close();}
+                try{if(sheet==null)throw new Exception("Sheet did not open");await act(sheet);visited=true;}catch(Exception ex){error=ex;}
+                finally{if(sheet!=null&&sheet.IsVisible)sheet.Close();finished.TrySetResult(true);}
             };
             timer.Start();open();
             await WaitUi();
+            if(!timer.IsEnabled&&!finished.Task.IsCompleted)
+                await Task.WhenAny(finished.Task,Task.Delay(40000));
             timer.Stop();if(error!=null)throw error;if(!visited)throw new Exception("Dialog check not executed");
         }
         static async Task<string> ServeOne(TcpListener socket,int status,string response,bool events=false,Func<Task> between=null){
-                using(var conn=await socket.AcceptTcpClientAsync()){
+                var incoming=socket.AcceptTcpClientAsync();
+                if(await Task.WhenAny(incoming,Task.Delay(15000))!=incoming)
+                    throw new TimeoutException("Loopback fixture received no request within 15 seconds. Check local network permissions or the preceding client error.");
+                using(var conn=await incoming){
                     conn.ReceiveTimeout=5000;conn.SendTimeout=5000;
                     var stream=conn.GetStream();var bytes=new List<byte>();int n;
                     while((n=stream.ReadByte())!=-1&&bytes.Count<150000){
@@ -84,8 +95,8 @@ namespace PairDesk {
                         if(k>=4&&bytes[k-4]==13&&bytes[k-3]==10&&bytes[k-2]==13&&bytes[k-1]==10)break;
                     }
                     string headers=Encoding.ASCII.GetString(bytes.ToArray());
-                    var line=headers.Split('\n').First(x=>x.StartsWith("Content-Length:",StringComparison.OrdinalIgnoreCase));
-                    int size=Int32.Parse(line.Split(':')[1].Trim());
+                    var line=headers.Split('\n').FirstOrDefault(x=>x.StartsWith("Content-Length:",StringComparison.OrdinalIgnoreCase));
+                    int size=line==null&&headers.StartsWith("GET ")?0:Int32.Parse(line.Split(':')[1].Trim());
                     if(headers.IndexOf("Expect: 100-continue",StringComparison.OrdinalIgnoreCase)>=0){
                         var go=Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n");stream.Write(go,0,go.Length);
                     }
@@ -115,6 +126,27 @@ namespace PairDesk {
             validate(await server);
         }
         static async Task Run(string[] args){
+            if(args.Contains("--project-ui")){await ProjectFirstUse();await ProjectResumeUi();await ProjectJourney();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--project-access")){await ProjectFirstUse();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--project-core")){await ProjectTests();await ProjectAccess();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--runner-repeat")){
+                string parent=dir;
+                for(int i=0;i<4;i++){dir=Path.Combine(parent,"trial-"+i);await CandidateRunnerTests();}
+                Console.WriteLine("TOTAL PASS "+passes);return;
+            }
+            if(args.Contains("--model-core")){await ModelCatalogTests();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--model-ui")){await ModelPickerUi();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--local-model-picker")){await LocalModelPicker();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--candidate-ui")){await CandidateUi();await CandidateJourney();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--candidate-core")){await CandidateRunnerTests();await CandidateTests();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--review-samples")){
+                int seed=Guid.NewGuid().GetHashCode(),arg=Array.IndexOf(args,"--seed");
+                if(arg>=0&&(arg+1==args.Length||!Int32.TryParse(args[arg+1],out seed)))throw new ArgumentException("--seed requires a 32-bit integer.");
+                await ReviewCorpus(true,seed);Console.WriteLine("TOTAL PASS "+passes);return;
+            }
+            if(args.Contains("--review-ui")){await V070Ui();await ReviewFlowUi();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--review-core")){await V070Tests();Console.WriteLine("TOTAL PASS "+passes);return;}
+            if(args.Contains("--p3")){await V060Tests();Console.WriteLine("TOTAL PASS "+passes);return;}
             if(args.Contains("--live-dual")){await LiveDualRun(output,args);return;}
             if(args.Contains("--demo-gif")){await DemoGifRun(output,args);return;}
             if(args.Contains("--check-release")){
@@ -125,6 +157,16 @@ namespace PairDesk {
             }
             await DiscussionTests();
             await TeamFeatures();
+            await GitReviewTests();
+            await ReviewEngineTests();
+            await RevisionTests();
+            await V070Tests();
+            await ReviewCorpus(false,707);
+            await CandidateRunnerTests();
+            await CandidateTests();
+            await ModelCatalogTests();
+            await ProjectTests();
+            await ProjectAccess();
             if(args.Contains("--core")){
                 Console.WriteLine("TOTAL PASS "+passes);return;
             }
@@ -193,6 +235,7 @@ namespace PairDesk {
             main.ShowInTaskbar=false;main.ShowActivated=false;main.WindowStartupLocation=WindowStartupLocation.Manual;main.Left=40;main.Top=25;
             main.Width=1400;main.Height=880;main.Show();
             await main.Start(folder);main.Timer.Stop();await WaitUi();
+            main.SwitchRoom(ctl.Active.Id);await WaitUi();
             Capture(main,"welcome");
             Pass(main.LoadedProject&&main.Feed.Children.Count>0,"Rendered native welcome and file list");
             await TestSheet(()=>main.EditAgent(null),s=>{
@@ -266,10 +309,14 @@ namespace PairDesk {
             Pass(File.ReadAllBytes(full).SequenceEqual(Util.Utf.GetBytes(original)),"No write before consent");
             Reject(()=>ctl.Decide(m,true,false),"Server rejects unconfirmed application");
             main.Tab=1;main.DrawTray();main.ToastBox.Visibility=Visibility.Collapsed;main.FeedScroll.ScrollToEnd();await WaitUi();Capture(main,"proposal-chat");
-            await TestSheet(()=>main.Review(m),s=>{
+            await TestSheetAsync(()=>main.Review(m),async s=>{
                 Capture(s,"review");var apply=FindBtn(s,"确认写入");
                 Pass(!apply.IsEnabled,"Native confirmation starts disabled");
-                var box=Find<CheckBox>(s).First();box.IsChecked=true;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Click(apply);
+                var box=Find<CheckBox>(s).First();
+                await UntilReview(()=>box.IsEnabled,"initial write preflight");
+                box.IsChecked=true;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pass(!apply.IsEnabled,"Native confirmation stays disabled during the second source validation");
+                await UntilReview(()=>apply.IsEnabled,"confirmed write preflight");Click(apply);
             });
             Pass(File.ReadAllBytes(full).SequenceEqual(Util.Utf.GetBytes(original.Replace("委托提交","委托已提交"))),"Confirmed change preserves UTF-8 BOM and CRLF");
             Reject(()=>ctl.Decide(m,true,true),"No replay of applied proposal");
@@ -324,6 +371,16 @@ namespace PairDesk {
             Pass(ctl.Active.Id==savedRoom&&ctl.Settings.Recent.Count==2,"Workspace history and last group restored");
             await DiscussionUi(ctl,rel,full,edit);
             await TeamUi(ctl,rel);
+            await V060Ui(ctl);
+            await RevisionUi();
+            await V070Ui();
+            await ReviewFlowUi();
+            await CandidateUi();
+            await CandidateJourney();
+            await ModelPickerUi();
+            await ProjectFirstUse();
+            await ProjectResumeUi();
+            await ProjectJourney();
             if(args.Length>1){
                 await main.SwitchProject(args[1]);
                 Pass(ctl.Project.Index.Count>100,"Real workspace scanned without writing source");

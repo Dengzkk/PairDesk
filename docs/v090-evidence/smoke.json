@@ -1,0 +1,61 @@
+﻿{
+    "Product":  "0.9.0.0",
+    "Steps":  [
+                  {
+                      "Step":  "first",
+                      "Action":  "打开项目",
+                      "Id":  "OpenProject",
+                      "Responsive":  true
+                  },
+                  {
+                      "Step":  "project",
+                      "Action":  "任务目标与限制条件",
+                      "Id":  "ProjectGoal",
+                      "Responsive":  true
+                  },
+                  {
+                      "Step":  "reopen",
+                      "Action":  "任务目标与限制条件",
+                      "Id":  "ProjectGoal",
+                      "Responsive":  true
+                  }
+              ],
+    "OfflineExample":  {
+                           "AuthorizedOnDemand":  true,
+                           "Values":  [
+                                          "本机实测结果",
+                                          "内置订单示例    ·    修复 1  ·  持续通过 2",
+                                          "用例与输入",
+                                          "原版",
+                                          "修改后",
+                                          "预期",
+                                          "结果",
+                                          "中点舍入",
+                                          "199 个 1 和 1 个 2",
+                                          "1.00",
+                                          "1.01",
+                                          "1.01",
+                                          "修复",
+                                          "正数均值",
+                                          "[-3, 0, 2, 3]",
+                                          "2.50",
+                                          "2.50",
+                                          "2.50",
+                                          "持续通过",
+                                          "无正数",
+                                          "[-1, 0]",
+                                          "0.00",
+                                          "0.00",
+                                          "0.00",
+                                          "持续通过",
+                                          "修改后的三项结果都符合预期。仅验证了这个示例。临时副本已清理。",
+                                          "查看两版运行输出"
+                                      ]
+                       },
+    "Usage":  0,
+    "ProjectTasks":  0,
+    "DraftRestored":  true,
+    "DarkMode":  true,
+    "SourceUnchanged":  true,
+    "ExitCode":  0
+}

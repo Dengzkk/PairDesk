@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="PairDesk — Windows 多 AI 协作群聊：共享黑板、角色权限、版本差异与回滚、防互聊预算上限，带交叉复核写入代码。">
+<meta name="description" content="PairDesk 是 Windows 多 AI 协作客户端。让多个群并行讨论，按角色复核代码，搜索本地项目，确认差异后写入并保留 Git 恢复点。">
+<link rel="icon" href="pairdesk.ico">
 <title>PairDesk · Windows 多 AI 协作群聊</title>
 <style>
 :root{--bg:#0E1116;--card:#151B24;--line:#243042;--ink:#EEF3FA;--muted:#9FB0C8;--blue:#5B8CFF;--gold:#FEA623;--green:#35C48D}
@@ -33,36 +34,70 @@ h2{font-size:26px;margin:0 0 8px}.lead{color:var(--muted);margin:0 0 24px}
 pre{background:#0A0D12;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:13px;color:#D6E2FF}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--gold)}
 footer{border-top:1px solid var(--line);padding:28px 0 46px;color:var(--muted);font-size:13px}
-@media(max-width:640px){h1{font-size:30px}.hero{padding-top:40px}}
+.brand{display:flex;align-items:center;gap:9px}.brand img{width:28px;height:28px}
+.navlinks{display:flex;align-items:center;gap:20px;font-size:14px}
+.navlinks a{color:var(--ink)}.navlinks a:hover{color:var(--gold)}
+.tour{padding-top:8px}.switch{display:flex;align-items:center;gap:24px;flex-wrap:wrap;margin-bottom:15px}
+.switch button{background:transparent;border:0;border-bottom:2px solid transparent;color:var(--muted);font:inherit;font-weight:600;line-height:1.5;padding:7px 1px;cursor:pointer}
+.switch button[aria-pressed=true]{color:var(--gold);border-color:currentColor}
+a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+.shot{display:flex;align-items:center;justify-content:center;aspect-ratio:1.59;background:#121A28}
+.shot img{max-height:100%;max-width:100%;width:auto;object-fit:contain}
+.legend{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin:12px 0 0;font-size:14px;color:var(--muted)}
+.legend a{white-space:nowrap}.tour .note{margin:.4em 0 0}
+.two>*{min-width:0}.card td,.card p,code{overflow-wrap:anywhere}
+@media(max-width:640px){
+ .wrap{padding:0 16px}.hero{padding:36px 0 14px}h1{font-size:clamp(26px,6.8vw,32px);line-height:1.38;text-wrap:balance}
+ nav .wrap{height:54px}.navlinks{gap:13px;font-size:12px}.navlinks a:nth-child(2){display:none}
+ .brand{font-size:17px;gap:6px}.brand img{width:23px;height:23px}.tag{font-size:11.5px}
+ .sub{font-size:15px;margin-bottom:20px}.btns{gap:9px}.btn{padding:10px 14px;font-size:14px}.note{font-size:12px}
+ .grid,.two{grid-template-columns:minmax(0,1fr)}.card{padding:16px}.switch{justify-content:space-between;gap:8px;font-size:13px}
+ .legend{font-size:13px;gap:8px}section{padding:23px 0}h2{font-size:21px}.lead{font-size:14px;margin-bottom:16px}
+ .gifbox{border-radius:10px}td,th{padding:8px 6px}
+}
+@media(max-width:359px){
+  h1{font-size:6.7vw}.sub{font-size:14px;text-wrap:balance}.hero .note{text-wrap:balance}
+  .hero .btn{padding:10px 12px}.switch{font-size:12.5px}
+}
 </style>
 </head>
 <body>
-<nav><div class="wrap"><div class="brand"><span>◈</span>PairDesk</div><div><a href="https://github.com/Dengzkk/PairDesk">GitHub</a>　<a href="https://github.com/Dengzkk/PairDesk/releases">版本发布</a>　<a href="https://github.com/Dengzkk/PairDesk/blob/main/DISCLAIMER.md">免责声明</a></div></div></nav>
+<nav><div class="wrap"><div class="brand"><img src="pairdesk.ico" alt="">PairDesk</div><div class="navlinks"><a href="https://github.com/Dengzkk/PairDesk">GitHub</a><a href="https://github.com/Dengzkk/PairDesk/releases">版本记录</a><a href="https://github.com/Dengzkk/PairDesk/issues/new/choose">反馈</a><a href="https://github.com/Dengzkk/PairDesk/blob/main/DISCLAIMER.md">免责声明</a></div></div></nav>
 <header class="hero"><div class="wrap">
-  <div class="tag">v0.5.1 · Windows 桌面客户端 · MIT 开源 · 自带密钥 / 订阅（BYOK）</div>
-  <h1>让几位 AI 进同一个群，<br><em>一个提修改，其他挑毛病，你拍板</em></h1>
-  <p class="sub">共享黑板统一事实、角色权限分好工、每次改动有版本和 Diff 可回滚，再用轮次与 token 预算把互聊锁在安全范围里。</p>
+  <div class="tag">v0.6.0 · Windows 桌面客户端 · MIT 开源</div>
+  <h1>让几位 AI 一起工作<br><em>方案一起讨论，改动由你拍板</em></h1>
+  <p class="sub">一个群讨论方案，另一个群交叉复核代码。随时切换，查看每轮分歧，确认差异后再写入。</p>
   <div class="btns">
     <a class="btn btn-main" href="https://github.com/Dengzkk/PairDesk/releases/latest/download/PairDesk-Windows.zip">下载 Windows 便携版</a>
-    <a class="btn btn-ghost" href="https://github.com/Dengzkk/PairDesk">查看源码与构建脚本</a>
+    <a class="btn btn-ghost" href="https://github.com/Dengzkk/PairDesk">查看源码</a>
   </div>
-  <p class="note">需要 Windows 与 .NET Framework 4.8 ｜ 软件不附带模型密钥或额度，请接你自己的 API Key 或本机订阅</p>
+  <p class="note">需要 Windows 和 .NET Framework 4.8。请使用自己的 API 密钥或本机 CLI。</p>
 </div></header>
 
+<section class="tour" aria-label="v0.6.0 新功能"><div class="wrap">
+  <div class="switch" role="group" aria-label="查看客户端截图">
+    <button type="button" aria-pressed="true" data-image="parallel-v0.6.0.png" data-note="左侧查看各群进度，右侧共享项目约定。新回复会在原群标记，草稿和附件各自保留。">多群并行</button>
+    <button type="button" aria-pressed="false" data-image="knowledge-v0.6.0.png" data-note="按 Ctrl + F 查找代码、符号和文档。检索在本机完成，选好片段后再决定是否发送。">项目知识库</button>
+    <button type="button" aria-pressed="false" data-image="git-v0.6.0.png" data-note="按 Ctrl + G 管理本地分支与恢复点。启用后，确认写入前会备份本次涉及的完整文件。">Git 恢复点</button>
+  </div>
+  <a class="gifbox shot" id="shot" href="parallel-v0.6.0.png" target="_blank" rel="noopener"><img src="parallel-v0.6.0.png" alt="PairDesk 深色模式下的多群并行与共享黑板"></a>
+  <p class="legend"><span id="caption" aria-live="polite">左侧查看各群进度，右侧共享项目约定。新回复会在原群标记，草稿和附件各自保留。</span><a id="full" href="parallel-v0.6.0.png" target="_blank" rel="noopener">查看大图</a></p>
+  <p class="note">v0.6.0 桌面测试截图，使用示例项目和模拟回复。另有七种角色模板、分币种的每日 API 预算和深色模式。</p>
+</div></section>
 <section><div class="wrap">
-  <h2>30 秒看懂 v0.5.1</h2>
-  <p class="lead">下面动图直接由真实桌面界面和真实双模型运行记录生成：拟改模型写代码 → 强模型复核 → 黑板留版本 → 测试把关。</p>
-  <div class="gifbox"><img src="demo.gif" alt="PairDesk v0.5.1 真实界面 30 秒演示：权限、黑板版本回滚、复核 Diff、测试回喂与 token 预算"></div>
+  <h2>真实双模型复核演示 · v0.5.1</h2>
+  <p class="lead">一位助手写代码，另一位找出问题并阻止写入。第三轮终审通过后，五项测试全部通过。<a href="https://github.com/Dengzkk/PairDesk/blob/main/docs/benchmark-v0.5.1.md">查看实测记录</a></p>
+  <div class="gifbox"><img loading="lazy" src="demo.gif" alt="PairDesk v0.5.1 真实界面演示，包含权限、黑板回滚、代码复核和测试反馈"></div>
 </div></section>
 
 <section><div class="wrap">
-  <h2>六项硬能力，专门为「多模型一起干活」设计</h2>
-  <p class="lead">不是把聊天窗口拼在一起，而是给 AI 团队加上工程协作规则。</p>
+  <h2>从提案到写入，谁负责哪一步？</h2>
+  <p class="lead">按职责选择成员，检查每份改动。终审员有异议时，文件保持原样。</p>
   <div class="grid">
     <div class="card"><h3>1 · 共享黑板（结构化产物）</h3><p>目标、接口契约、已拍板决策和关键产物单独成条，不再淹没在聊天记录里。每条可单独开关是否共享给模型，保存与发送前都做敏感信息检查。</p></div>
     <div class="card"><h3>2 · 角色权限与终审门槛</h3><p>每个助手可独立勾选：提案、改码、复核、终审确认人。没改码权的成员不会被推去拟改；指定了终审确认人时，必须全部明确回复「结论：通过」才允许写入。</p></div>
     <div class="card"><h3>3 · 每次更新有 Diff、版本、可回滚</h3><p>黑板每次修改生成新版本与逐行差异，回滚会生成新版本而不删历史；代码改动同样带递增版本号，支持写入后核对撤销。</p></div>
-    <div class="card"><h3>4 · 预算与轮次上限防死循环</h3><p>讨论限制轮数与调用次数；全模式通用「单轮运行 token 预算」在达到额度后立即停止后续模型调用，避免多个助手互聊失控。</p></div>
+    <div class="card"><h3>4 · 调用与费用预算</h3><p>讨论有轮数、调用次数和 token 限制。还可分币种设置每日 API 预算，按自填单价预留。CLI 订阅不计入，实际费用以服务商账单为准。</p></div>
     <div class="card"><h3>5 · 拟改流式 + 写完自动测试回喂</h3><p>代码提议实时显示生成进度和预览字数；你确认写入后自动运行项目测试，失败时把退出码和报错回喂给原主笔自动拟修一轮——修复仍需复核与确认，绝不偷写。</p></div>
     <div class="card"><h3>6 · 隐私先行的 BYOK 与国产模型</h3><p>密钥由你自己填、用当前 Windows 账户加密；支持 DeepSeek、通义千问、智谱 GLM、Kimi、火山方舟（地址可改填 Coding 套餐专属 URL），也支持本机登录的 Codex CLI / Claude Code。</p></div>
   </div>
@@ -91,9 +126,22 @@ footer{border-top:1px solid var(--line);padding:28px 0 46px;color:var(--muted);f
 </div></section>
 
 <footer><div class="wrap">
-  <p><strong>开源与公开策略</strong>：本仓库保持 Public，MIT 许可证。原因是软件内的免密版本检查与普通用户的一键下载直链依赖公开 Release；安装包与源码同步发布，历史版本可在 Releases 下载。欢迎 Star、提 Issue 或 PR。</p>
-  <p><strong>安全与免责</strong>：AI 生成的代码与复核意见仅供参考，写入决策与后续责任由你本人承担。完整边界请参阅 <a href="https://github.com/Dengzkk/PairDesk/blob/main/DISCLAIMER.md">DISCLAIMER.md</a>。官网通过 GitHub Pages 强制 HTTPS 提供访问；如需绑定自有域名，可在仓库 Settings → Pages 中配置你自己的域名。</p>
+  <p>遇到问题？<a href="https://github.com/Dengzkk/PairDesk/issues/new?template=bug.yml">报告问题</a> 或 <a href="https://github.com/Dengzkk/PairDesk/issues/new?template=feature.yml">提出建议</a>。反馈公开可见，请移除密钥、私人对话与未公开代码。</p>
+  <p>AI 生成的代码与复核意见仅供参考。写入前请核对差异并保留备份。请阅读 <a href="https://github.com/Dengzkk/PairDesk/blob/main/DISCLAIMER.md">免责声明</a>。</p>
   <p>© Dengzkk &amp; PairDesk contributors · <a href="https://github.com/Dengzkk/PairDesk/blob/main/LICENSE">MIT License</a></p>
 </div></footer>
+<script>
+const previews = document.querySelectorAll('.switch button');
+for (const button of previews) {
+  button.addEventListener('click', () => {
+    for (const option of previews) option.setAttribute('aria-pressed', String(option === button));
+    const shot = document.getElementById('shot');
+    shot.href = document.getElementById('full').href = button.dataset.image;
+    shot.firstElementChild.src = button.dataset.image;
+    shot.firstElementChild.alt = 'PairDesk 客户端 · ' + button.textContent;
+    document.getElementById('caption').textContent = button.dataset.note;
+  });
+}
+</script>
 </body>
 </html>

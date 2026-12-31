@@ -11,16 +11,12 @@ namespace PairDesk {
     public partial class Controller {
         public Storage Store;
         public AppSettings Settings;
-        public Workspace Project;
+        Workspace project;
+        public Workspace Project { get{return Owner.project;} set{Owner.project=value;} }
         public WorkspaceState State;
-        public Room Active {get{return State.Rooms.First(x=>x.Id==State.Current);}}
-        public CancellationTokenSource Running;
-        public string ActiveAgent="",Progress="",ProgressNote="";
-        public List<RoundMember> CurrentRound;
-        public DateTime StartTime;
-        public bool Busy {get{return Running!=null;}}
-        public bool Scanning;
-        public List<Attachment> Files=new List<Attachment>();
+        public Room Active {get{return boundRoom??State.Rooms.First(x=>x.Id==State.Current);}}
+        bool scanning;
+        public bool Scanning {get{return Owner.scanning;}set{Owner.scanning=value;}}
         public Action Updated=delegate{};
         public Action ProgressChanged=delegate{};
         public Func<Agent,string,string,int,int,CancellationToken,Task<Answer>> Send=Clients.Send;
@@ -28,8 +24,10 @@ namespace PairDesk {
             Store=new Storage(data);
             Workspace.RegisterDataDirectory(Store.Folder);
             Settings=Store.Load<AppSettings>("settings.json")??AppSettings.Defaults();
+            if(Settings.LinkedClients==null)Settings.LinkedClients=new List<string>();
             Settings.Size=Math.Max(13,Math.Min(19,Settings.Size));Settings.Timeout=Math.Max(15,Math.Min(900,Settings.Timeout));
             Settings.TaskLimit=Math.Max(1,Math.Min(12,Settings.TaskLimit));
+            Settings.MaxParallel=Math.Max(1,Math.Min(6,Settings.MaxParallel));
         }
         public void SaveSettings(){Store.Save("settings.json",Settings);}
         public void Save(){
@@ -39,24 +37,25 @@ namespace PairDesk {
         public List<Agent> Enabled(){return Settings.Agents.Where(a=>a.Enabled).ToList();}
         public List<Agent> Members(Room r=null) {
             r=r??Active;
-            return r.Members.Select(id=>Settings.Agents.FirstOrDefault(a=>a.Enabled&&a.Id==id)).Where(a=>a!=null).ToList();
+            return r.Members.Select(id=>Settings.Agents.FirstOrDefault(a=>a.Enabled&&a.Id==id)??ProjectRole(id))
+                .Where(a=>a!=null).ToList();
         }
         public Room NewRoom(string title,List<string> ids) {
-            EnsureFree();
+            Util.Require(boundRoom==null,"只能在主窗口选群。");
             title=title.Trim();
             Util.Require(title.Length>0&&title.Length<=38&&!title.Any(Char.IsControl),"群名需要 1–38 个字。");
             Util.CheckShare(title);
             Util.Require(ids.Count>0&&ids.Count<=8&&ids.Distinct().Count()==ids.Count,"请选择 1 到 8 位不同的助手。");
             var room=new Room{Title=title,Members=new List<string>(ids)};
-            State.Rooms.Insert(0,room);State.Current=room.Id;Files.Clear();Save();return room;
+            State.Rooms.Insert(0,room);State.Current=room.Id;Save();return room;
         }
         public void EnsureFree() {Util.Require(!Busy,"这轮还在进行。请等回复结束，或先点停止。");}
         public void Choose(string room) {
-            EnsureFree();
-            if(State.Rooms.Any(r=>r.Id==room)){State.Current=room;Files.Clear();Save();}
+            Util.Require(boundRoom==null,"不能从后台任务切换当前群。");
+            if(State.Rooms.Any(r=>r.Id==room)){State.Current=room;Runtime.Unread=false;Save();}
         }
         public async Task Open(string root) {
-            EnsureFree();
+            EnsureIdle();
             Util.Require(!Scanning,"请稍候，正在刷新工作区。");
             Scanning=true;
             try{
@@ -64,12 +63,18 @@ namespace PairDesk {
                 var saved=Store.Load<WorkspaceState>(Store.WorkFile(next.Root));
                 if(saved==null) {
                     var group=new Room{Members=Enabled().Where(a=>a.Configured()).Take(8).Select(a=>a.Id).ToList()};
-                    saved=new WorkspaceState{Path=next.Root,Current=group.Id};
+                    saved=new WorkspaceState{Path=next.Root,Current=group.Id,Page=next.Personal?"chat":"home",ProjectSchema=2};
                     saved.Rooms.Add(group);
                 }
                 Util.Require(saved.Path.Equals(next.Root,StringComparison.OrdinalIgnoreCase)&&saved.Rooms.Count>0,"工作区记录与当前目录不一致。");
+                RestoreProjectTasks(saved,next);
                 if(!saved.Rooms.Any(x=>x.Id==saved.Current))saved.Current=saved.Rooms[0].Id;
-                State=saved;Project=next;Files.Clear();
+                State=saved;Project=next;roomStates.Clear();
+                if(saved.Reviews==null)saved.Reviews=new List<ReviewReport>();
+                RestoreReviews();
+                if(next.Personal||!new[]{"home","task","overview","review","report","chat","work"}.Contains(saved.Page))saved.Page="chat";
+                if(saved.Page=="report"&&!saved.Reviews.Any(x=>x.Id==saved.ReportId))saved.Page="overview";
+                if(saved.ReviewScope!="staged")saved.ReviewScope="unstaged";
                 foreach(var item in State.Jobs.SelectMany(j=>j.Items).Where(i=>i.Status=="running"))item.Status="stopped";
                 foreach(var m in saved.Rooms.SelectMany(r=>r.Messages).Where(m=>m.Discussion!=null&&m.Discussion.Outcome=="running")){
                     m.Discussion.Finish("interrupted");
@@ -96,12 +101,18 @@ namespace PairDesk {
                 if(saved.Board==null)saved.Board=new List<BoardItem>();
                 foreach(var r in State.Rooms)foreach(var m in r.Messages.Where(m=>m.Proposal!=null)){
                     if(m.Proposal.Status=="pending"&&m.Proposal.Reviewed<m.Proposal.Need)m.Proposal.Status="incomplete";
+                    var evidence=m.Proposal.Candidate;
+                    if(evidence!=null&&evidence.Status=="running"){
+                        evidence.Status="cancelled";evidence.Passed=false;
+                        evidence.Summary="上次验证已中断，必测用例未验证。";
+                        evidence.Evidence=CandidateEvidence(evidence);
+                    }
                 }
                 SaveSettings();Save();
             }finally{Scanning=false;}
         }
         public int ImportHistory(bool includeTopics) {
-            EnsureFree();
+            EnsureIdle();
             if(Project.Personal)return 0;
             string collab=Path.Combine(Project.Root,"collab"), folder=Path.Combine(collab,".pair-chat");
             if(!Directory.Exists(collab)||Util.Linked(collab))return 0;
@@ -168,27 +179,56 @@ namespace PairDesk {
             while(State.Changes.Count>40)State.Changes.RemoveAt(State.Changes.Count-1);
         }
         public void Undo(Message m,bool confirmed){
-            EnsureFree();Util.Require(!Scanning,"工作区正在更新，请稍后重试。");
+            EnsureIdle();Util.Require(!Scanning,"工作区正在更新，请稍后重试。");
             Util.Require(Active.Messages.Contains(m)&&m.Proposal!=null,"只能从当前群撤销改动。");
-            foreach(var c in Project.Batch(m.Proposal,true,confirmed))RecordChange(c);
+            var linked=TaskForRoom(Active);
+            if(linked!=null&&!TaskVersions(linked).Contains(m))linked=null;
+            if(linked!=null)Util.Require(linked.Checkpoint.Stage!="conflict","上次文件操作状态不一致，请先核对历史。");
+            foreach(var c in Project.Batch(m.Proposal,true,confirmed,null,()=>Mark(linked,"undoing","正在撤销已确认的修改。",m)))RecordChange(c);
+            Mark(linked,"reverted","已逐字节还原本批文件。",m,false);
+            foreach(var point in State.Checkpoints.Where(p=>p.MessageId==m.Id&&p.RoomId==Active.Id))point.Restored=true;
             Active.Log("撤销完成",m.Proposal.Label(),"success");
             Active.Messages.Add(new Message{Sender="system",Kind="notice",Text="已撤销本次写入，逐字节核对通过。  "+m.Proposal.Label()});Save();Updated();
         }
         public void Decide(Message m,bool apply,bool confirmed) {
-            EnsureFree();Util.Require(!Scanning,"工作区正在更新，请稍后确认。");
+            EnsureIdle();Util.Require(!Scanning,"工作区正在更新，请稍后确认。");
             Util.Require(Active.Messages.Contains(m)&&m.Proposal!=null,"提议并不属于当前群。");
             var p=m.Proposal;Util.Require(p.Status=="pending"||(!apply&&p.Status=="incomplete"),"这份提议已经处理。");
+            var tracked=TaskForRoom(Active);
+            if(tracked!=null&&!TaskVersions(tracked).Contains(m))tracked=null;
+            if(tracked!=null)Util.Require(tracked.Checkpoint.Stage!="conflict","上次文件操作状态不一致，请先核对历史。");
             if(apply) {
-                Util.Require(p.FinalReady,"还有最终确认人未明确给出「结论：通过」（或终审已反对），不能写入。");
-                foreach(var c in Project.Batch(p,false,confirmed)){RecordChange(c);Active.Log("用户确认写入",c.Path+"  +"+c.Diff.Added+" −"+c.Diff.Removed,"success");}
+                string block=ProposalBlock(p,Active,true);
+                Util.Require(block.Length==0,block);
+                GitPoint point=null;
+                Action<List<SourceFile>> savePoint=files=>{
+                    point=GitHistory.Capture(this,m,files);
+                    State.Checkpoints.Insert(0,point);
+                    try{Save();}catch{State.Checkpoints.Remove(point);throw;}
+                };
+                List<Change> batch;
+                try{batch=Project.Batch(p,false,confirmed,State.GitCheckpoints?savePoint:null,
+                    ()=>Mark(tracked,"writing","已确认本批修改，正在写入。",m));}
+                catch{
+                    if(point!=null&&State.Checkpoints.Contains(point)&&point.Files.All(f=>Project.Read(f.Path).Hash==f.Hash)){
+                        State.Checkpoints.Remove(point);Save();
+                    }
+                    throw;
+                }
+                foreach(var c in batch){RecordChange(c);Active.Log("用户确认写入",c.Path+"  +"+c.Diff.Added+" −"+c.Diff.Removed,"success");}
             }else{
                 foreach(var part in p.Parts())part.Status="discarded";Active.Log("已放弃提议",p.Label());
+            }
+            if(tracked!=null){
+                tracked.Checkpoint.Paused=tracked.Checkpoint.Stopped=false;
+                Mark(tracked,apply?"applied":"discarded",apply?"已采用第 "+p.Version+" 版。":"已放弃本次修改，原件保持不变。",m,false);
             }
             Active.Messages.Add(new Message{Sender="system",Kind="notice",Text=apply?"已写入 "+p.Label()+"，尚未运行项目测试。":"已放弃提议，文件未更改。"});
             Save();Updated();
         }
-        public void Attach(string rel,int start,int end) {
+        public void Attach(string rel,int start,int end,string expectedHash=null) {
             EnsureFree();var f=Project.Read(rel,Active.Mode==2);
+            Util.Require(expectedHash==null||expectedHash==f.Hash,"文件已变化，请重新选择。");
             string text=f.Range(start,end);
             Util.Require(!String.IsNullOrWhiteSpace(text),"选区没有文本。");
             Util.CheckShare(text);
@@ -198,7 +238,7 @@ namespace PairDesk {
             keep.Add(new Attachment{Path=rel,First=start,Last=end,Text=text,Hash=f.Hash});
             Files=keep;
         }
-        public List<Agent> Recipients(string value) {
+        public List<Agent> Recipients(string value,int? selectedMode=null) {
             var members=Members();
             var chosen=new List<Agent>();
             string plain=Regex.Replace(value??"",@"(?s)(?:\x60{3}.*?\x60{3}|~~~.*?~~~|\x60[^\x60\n]+\x60)","");
@@ -211,22 +251,20 @@ namespace PairDesk {
                 if(!chosen.Contains(a))chosen.Add(a);
             }
             if(everyone)return members;
-            if(Active.Mode==2&&chosen.Count==1)return chosen.Concat(members.Where(a=>a.Id!=chosen[0].Id)).ToList();
+            if((selectedMode??Active.Mode)==2&&chosen.Count==1)return chosen.Concat(members.Where(a=>a.Id!=chosen[0].Id)).ToList();
             return chosen.Count>0?chosen:members;
         }
-        public void Stop(){if(Running!=null)Running.Cancel();}
-        public async Task Ask(string value) {
-            EnsureFree();
-            Room room=Active;
-            string question=(value??"").Trim();Util.CheckShare(question);
-            Util.Require(question.Length<=8000&&Regex.Replace(question,@"@[\p{L}\p{N}_-]+","").Trim().Length>0,"请输入问题或具体工作要求，最多 8,000 字。");
-            var agents=Recipients(question);
-            int mode=room.Mode,level=room.Level;
-            string permNote="";
+        public bool FinalGate(Proposal proposal,Room room=null){
+            return ProposalBlock(proposal,room).Length==0;
+        }
+        public List<Agent> Route(string question,out string permNote,int? selectedMode=null){
+            int mode=selectedMode??Active.Mode;var agents=Recipients(question,mode);permNote="";
             if(mode==2){
-                var proposer=agents.FirstOrDefault(a=>a.CanModify);
-                Util.Require(proposer!=null,"选中的成员都没有「改代码」权限，请指定一位有改代码权限的助手拟改。");
+                var proposer=agents.FirstOrDefault(a=>a.CanModify&&!a.FinalApprover);
+                Util.Require(proposer!=null,"需要一位有「改代码」权限且不担任终审的助手拟改。");
                 var reviewers=agents.Where(a=>a.Id!=proposer.Id&&a.CanReview).ToList();
+                var absent=RequiredFinals(Active).Where(a=>!reviewers.Contains(a)).Select(a=>a.Name).ToList();
+                Util.Require(absent.Count==0,"本群终审员未参与，请明确加入 "+String.Join("、",absent)+" 后重发。");
                 Util.Require(reviewers.Count>=1,"协作修改需要至少一位有「复核」权限的其他成员。");
                 var ordered=new List<Agent>{proposer};ordered.AddRange(reviewers);
                 var skipped=agents.Where(x=>ordered.All(y=>y.Id!=x.Id)).Select(x=>x.Name).ToList();
@@ -238,7 +276,22 @@ namespace PairDesk {
                 var revs=lead==null?new List<Agent>():agents.Where(a=>a.CanReview&&a.Id!=lead.Id).ToList();
                 Util.Require(lead!=null&&revs.Count>=1,"自主讨论需要一位有「提案」权的成员和至少一位有「复核」权的成员。");
                 var ordered=new List<Agent>{lead};ordered.AddRange(revs);agents=ordered;
+            }else if(mode==1){
+                agents=agents.Where(a=>a.CanReview).ToList();
+                Util.Require(agents.Count>0,"请至少选择一位有复核权限的成员。");
             }
+            return agents;
+        }
+        public void Stop(){if(Running!=null)Running.Cancel();}
+        public async Task Ask(string value) {
+            if(boundRoom==null){await Bind().Ask(value);return;}
+            EnsureFree();
+            Room room=Active;
+            string question=(value??"").Trim();Util.CheckShare(question);
+            Util.Require(question.Length<=8000&&Regex.Replace(question,@"@[\p{L}\p{N}_-]+","").Trim().Length>0,"请输入问题或具体工作要求，最多 8,000 字。");
+            string permNote;
+            var agents=Route(question,out permNote);
+            int mode=room.Mode,level=room.Level;
             Util.Require(agents.Count>0&&agents.Count<=8,"请在群设置中选择 1 到 8 位可用助手。");
             if(mode==Discussion.Mode)Discussion.Validate(room,agents);
             Util.Require(mode!=2||agents.Count>=2,"协作修改需要至少两位助手，一位提议，其他成员复核。");
@@ -260,16 +313,40 @@ namespace PairDesk {
                 await Discuss(room,request,history,agents,attachments,cited);
                 return;
             }
+            if(mode==2)request.ChangeScope=CaptureScope(agents,attachments,level);
+            await Exchange(request,history,agents,attachments,mode,level,permNote,null);
+        }
+        // Revisions and repairs have already reserved this room. They use their own
+        // explicit material without consuming or overwriting the chat composer's draft.
+        async Task<Message> Exchange(Message request,Room history,List<Agent> agents,List<Attachment> attachments,
+            int mode,int level,string permNote,CancellationTokenSource session){
+            var room=Active;
             var calls=new List<string>();
             var prior=new List<string>();
             Proposal plan=null;
-            var cts=Running=new CancellationTokenSource();
+            var cts=Running=session??new CancellationTokenSource();
             CurrentRound=request.Round=agents.Select(a=>new RoundMember{AgentId=a.Id,Name=a.Name}).ToList();
-            room.Messages.Add(request);room.Draft="";room.QuoteId="";Files.Clear();
+            var tracked=TaskForRoom(room);
+            if(!IsTaskRequest(tracked,request))tracked=null;
+            if(tracked!=null){
+                var cp=tracked.Checkpoint;cp.Request=request.Id;
+                if(allowance==null){cp.Operation=Util.Id();cp.Paused=false;cp.Stopped=false;}
+                Mark(tracked,"preparing","正在核对本次选区和版本。",null,false);
+            }
+            room.Messages.Add(request);
+            if(session==null){room.Draft="";room.QuoteId="";Files.Clear();}
             room.Log("已接收指令",request.Mode+" · "+String.Join(" → ",agents.Select(a=>a.Name))+" · "+attachments.Count+" 个附件");
             if(permNote.Length>0)room.Log("权限路由",permNote);
             try {
                 Save(); Updated();
+                if(mode==2&&request.ChangeScope!=null){
+                    var workspace=Project;
+                    StartTime=DateTime.UtcNow;Progress="正在核对本地 C# 基线";ProgressChanged();
+                    request.ChangeScope.Baseline=await Task.Run(()=>CandidateTree.Capture(workspace,attachments,cts.Token),cts.Token);
+                    cts.Token.ThrowIfCancellationRequested();
+                    // Persist before dispatch, including the stamp needed by an author retry.
+                    Save();
+                }
                 for(int idx=0;idx<agents.Count;idx++){
                     cts.Token.ThrowIfCancellationRequested();
                     var a=agents[idx];
@@ -281,47 +358,81 @@ namespace PairDesk {
                     if(idx+1<agents.Count)Progress+="   ·   下一位 "+agents[idx+1].Name;
                     room.Log(caption+" · "+a.Name,a.Provider+" · "+(a.Model==""?"默认模型":a.Model));
                     ProgressChanged();
+                    string payload=null;
                     try{
-                        string payload=Clients.ContextPayload(history,question,attachments,quote,calls,plan,level,null,SharedNotes(),BoardContext());
+                        payload=TurnPayload(request,history,attachments,calls,plan,level,stage);
+                        if(allowance!=null){
+                            CheckAllowance(request,agents,attachments);
+                            var workspace=Project;
+                            await Task.Run(()=>{
+                                ProjectScope.CheckReuse(workspace,tracked,attachments,cts.Token);
+                                foreach(var f in attachments){
+                                    var src=workspace.Read(f.Path,mode==2);
+                                    Util.Require(src.Hash==f.Hash&&src.Range(f.First,f.Last)==f.Text,"运行期间选区已变化，请重新确认。");
+                                }
+                            },cts.Token);
+                            cts.Token.ThrowIfCancellationRequested();
+                            CheckAllowance(request,agents,attachments);
+                            allowance.Remaining--;
+                        }
+                        if(tracked!=null){
+                            var cp=tracked.Checkpoint;cp.AgentId=a.Id;
+                            Mark(tracked,"calling",a.Name+" · "+caption+"。等待本次回复。");
+                        }
                         var answer=await InvokeMember(a,Clients.SystemPrompt(a,mode,level,stage,attachments.Count),payload,level,stage,cts.Token);
                         cts.Token.ThrowIfCancellationRequested();
                         var msg=new Message{Sender=a.Id,Name=a.Name,Color=a.Color,Text=answer.Text,Model=answer.Model,Request=request.Id,Tokens=answer.Tokens};
                         if(stage=="propose"){
                             plan=ParseProposal(attachments,answer.Text,a.Name,agents.Count-1);
-                            plan.FinalNeed=agents.Skip(1).Count(x=>x.FinalApprover);
-                            msg.Text=plan.Summary;
-                            if(plan.Edits.Count>0){msg.Kind="proposal";msg.Proposal=plan;msg.File=plan.File;}
+                            RegisterProposal(request,msg,plan,agents.Skip(1).ToList());
                         }else if(stage=="review"){
                             msg.Kind="review";plan.AddReview(a.Name,answer.Text,a.FinalApprover,a.Id);
                             if(plan.Reviewed==plan.Need)plan.Status="pending";
                         }
                         room.Messages.Add(msg);
+                        if(tracked!=null){
+                            tracked.Checkpoint.Unknown=false;
+                            Mark(tracked,"returned",a.Name+" 已回复。",msg.Proposal==null?null:msg,false);
+                            ReadDecision(tracked,request,answer.Text,a.Name,stage=="propose",plan);
+                        }
                         prior.Add(msg.Id);
                         member.ReplyId=msg.Id;
                         member.Status=stage=="review"?"已复核":stage=="propose"?(plan.Edits.Count==0?"无改动":"已提议"):"已回复";
                         calls.Add(a.Name+"  "+msg.Text);
                         room.Log("已回复 · "+a.Name,(answer.Milliseconds/1000.0).ToString("0.0")+" 秒 · "+answer.Model+(answer.Tokens>0?" · "+answer.Tokens+" tokens":""),"success");
                         Save();Updated();
+                        if(tracked!=null&&PendingDecision(tracked)!=null)break;
                         if(stage=="propose"&&plan.Edits.Count==0)break;
                     }catch(OperationCanceledException){throw;}
                     catch(Exception ex) {
                         string err=Util.Message(ex);
                         room.Log("未完成 · "+a.Name,err,"error");
                         room.Messages.Add(new Message{Sender="system",Name=a.Name,Text=a.Name+" · "+err,Kind="error",Request=request.Id,
-                            Retry=Ticket(a,stage,mode,level,history,attachments,prior)});
+                            Retry=Ticket(a,stage,mode,level,history,attachments,prior,payload)});
                         member.Status="失败";member.ReplyId=room.Messages.Last().Id;
                         Save();Updated();
-                        if(stage=="propose")break;
+                        if(stage=="propose"||allowance!=null&&stage=="review"&&err.Contains("变化"))break;
                     }
                 }
             } catch(OperationCanceledException){
-                room.Messages.Add(new Message{Sender="system",Kind="notice",Text="本次已停止，没有写入项目文件。"});room.Log("已停止本轮","保留已收到的回复。");
+                if(tracked!=null&&tracked.Checkpoint.Stage=="calling")tracked.Checkpoint.Unknown=true;
+                if(mode==2&&plan!=null&&plan.Diff!=null&&State.ProjectTasks.Any(t=>t.RoomId==room.Id))
+                    KeepStoppedReviews(request,plan,agents,attachments,history,level);
+                room.Messages.Add(new Message{Sender="system",Kind="notice",Request=request.Id,Text="本次已停止，没有写入项目文件。"});room.Log("已停止本轮","保留已收到的回复。");
             }finally{
                 if(plan!=null&&plan.Diff!=null&&plan.Reviewed!=plan.Need)plan.Status="incomplete";
                 foreach(var member in request.Round.Where(x=>x.ReplyId==null))
                     member.Status=member.Status=="排队中"?"已跳过":"已停止";
-                CurrentRound=null;Progress=ProgressNote="";ActiveAgent="";Running=null;cts.Dispose();Save();Updated();
+                CurrentRound=null;Progress=ProgressNote="";ActiveAgent="";
+                if(tracked!=null&&allowance==null&&tracked.Checkpoint.Stage!="decision"&&
+                    !tracked.Checkpoint.Paused&&!tracked.Checkpoint.Stopped){
+                    Mark(tracked,cts.IsCancellationRequested?"stopped":"ready",cts.IsCancellationRequested?
+                        "已停止，保留已有成果。":"本次处理结束，请核对结果。",null,false);
+                }
+                if(session==null){Running=null;cts.Dispose();}
+                Save();Updated();
             }
+            return room.Messages.FirstOrDefault(m=>m.Request==request.Id&&m.Proposal!=null);
         }
     }
 }

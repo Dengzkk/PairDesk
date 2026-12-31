@@ -78,6 +78,7 @@ namespace PairDesk {
         public string Id=Util.Id(), Name="", Provider="DeepSeek", Model="", Endpoint="", Role="", Color="blue", Vault="";
         public bool Enabled=true;
         public decimal? InputPrice,OutputPrice;
+        public List<ModelProfile> ModelHistory=new List<ModelProfile>();
         public string Currency="CNY";
         public bool AllowStreaming=true;
         public bool CanPropose=true,CanModify=true,CanReview=true,FinalApprover=false;
@@ -87,9 +88,17 @@ namespace PairDesk {
             return String.Join("·",parts);
         }
         [ScriptIgnore] public string SessionKey {get;set;}
+        // Only present in a resolved, in-memory role. The saved project stores a
+        // connection ID, never an extra credential or a copy of its encrypted vault.
+        internal string RoleSource;
         [ScriptIgnore] public bool Cli {get{return Provider=="Codex CLI"||Provider=="Claude Code";}}
         [ScriptIgnore] public bool HasKey {get{return !String.IsNullOrWhiteSpace(SessionKey)||!String.IsNullOrEmpty(Vault);}}
-        public Agent Copy(){return (Agent)MemberwiseClone();}
+        public Agent Copy(){
+            var a=(Agent)MemberwiseClone();
+            a.ModelHistory=(ModelHistory??new List<ModelProfile>()).Where(p=>p!=null).Take(ModelCatalog.HistoryLimit)
+                .Select(p=>new ModelProfile{Model=p.Model,Currency=p.Currency,InputPrice=p.InputPrice,OutputPrice=p.OutputPrice,Target=p.Target}).ToList();
+            return a;
+        }
         public bool Configured(){
             try{Copy().Validate(true);return true;}catch(UserError){return false;}
         }
@@ -99,7 +108,7 @@ namespace PairDesk {
             var raw=ProtectedData.Unprotect(Convert.FromBase64String(Vault),Entropy(),DataProtectionScope.CurrentUser);
             try{return Util.Utf.GetString(raw);}finally{Array.Clear(raw,0,raw.Length);}
         }
-        byte[] Entropy(){return Util.Utf.GetBytes("PairDesk.agent.v1|"+Id+"|"+Provider+"|"+Endpoint);}
+        byte[] Entropy(){return Util.Utf.GetBytes("PairDesk.agent.v1|"+(RoleSource??Id)+"|"+Provider+"|"+Endpoint);}
         public void SetKey(string value,bool remember) {
             string s=(value??"").Trim();
             Util.Require(s.Length<4096 && s.IndexOfAny(new[]{'\r','\n','\0'})<0,"密钥格式不正确。");
@@ -124,6 +133,7 @@ namespace PairDesk {
             return "";
         }
         public void Validate(bool ready) {
+            Util.Require(!FinalApprover||CanReview,"终审确认人必须有复核权限。");
             Util.Require(Kinds.Contains(Provider),"请选择支持的接口类型。");
             Util.Require((Currency=="CNY"||Currency=="USD")&&(!InputPrice.HasValue||InputPrice>=0&&InputPrice<=1000000)
                 &&(!OutputPrice.HasValue||OutputPrice>=0&&OutputPrice<=1000000),"请检查单价与币种。");
@@ -131,6 +141,7 @@ namespace PairDesk {
             Util.Require(Regex.IsMatch(Name,@"^[\p{L}\p{N}_-]{1,22}$") && !new[]{"所有人","全体","我","系统"}.Contains(Name),"助手名用 1–22 个汉字、字母、数字、下划线或短横线，不能使用保留名。");
             Util.Require(Role.Length<=1800,"角色指令最多 1,800 字。");
             Util.CheckShare(Name+"\n"+Role+"\n"+Model+"\n"+Endpoint);
+            Util.Require(Model==""||ModelCatalog.SafeId(Model,Cli),"模型 ID 格式无效，请勿包含凭据、控制符或额外参数。");
             if(Cli) {
                 Util.Require(Model=="" || Regex.IsMatch(Model,@"^[\w][\w\-./:@+\[\]]{0,119}$"),"请填写有效的 CLI 模型名。");
                 if(ready)Util.Require(Clients.Locate(Provider)!=null,"未检测到 "+Provider+"，请检查安装或改用 API 助手。");
@@ -145,10 +156,13 @@ namespace PairDesk {
         public string Workspace="",LastRoom="",Owner="我";
         public int Size=15, Timeout=180;
         public bool ShowPanel=true, EnterSend=true;
-        public bool Streaming=true,CheckUpdates=false,ShowUsage=true;
-        public int TaskLimit=6;
+        public bool Streaming=true,CheckUpdates=false,ShowUsage=true,DarkMode=false;
+        public int TaskLimit=6,MaxParallel=3;
+        public decimal? DailyCny,DailyUsd;
+        public List<RoleTemplate> Templates=new List<RoleTemplate>();
         public List<Agent> Agents=new List<Agent>();
         public List<string> Recent=new List<string>();
+        public List<string> LinkedClients=new List<string>();
         public static AppSettings Defaults() {
             var s = new AppSettings();
             s.Agents.Add(new Agent{Id="codex",Name="Codex",Provider="Codex CLI",Role="负责实现思路、定位代码和提出最小修改。",Color="blue"});
@@ -164,6 +178,7 @@ namespace PairDesk {
         public List<string> Members=new List<string>();
         public List<Message> Messages=new List<Message>();
         public List<RunEntry> Output=new List<RunEntry>();
+        public List<SavedRevision> RevisionDrafts=new List<SavedRevision>();
         public void Log(string title,string detail,string kind="info"){
             Output.Insert(0,new RunEntry{Title=title,Detail=detail,Kind=kind});
             if(Output.Count>300)Output.RemoveRange(300,Output.Count-300);
@@ -180,6 +195,7 @@ namespace PairDesk {
         public List<RoundMember> Round;
         public Discussion Discussion;
         public RetryInfo Retry;
+        public ChangeScope ChangeScope;
         public int Tokens;
         public string Id=Util.Id(),Sender="",Name="",Color="",Text="",Kind="chat",Mode="",Quote="",Source="",Request="",File="",Model="";
         public long At=DateTime.UtcNow.Ticks;
@@ -192,10 +208,24 @@ namespace PairDesk {
         public string Label(){return More.Count==0?File:(More.Count+1)+" 个文件";}
         public Delta Totals(){return new Delta{Added=Parts().Sum(p=>p.Diff.Added),Removed=Parts().Sum(p=>p.Diff.Removed)};}
         public string File="",BeforeHash="",AfterHash="",Status="pending",Summary="",Author="",Review="",ChangeId="";
-        public int Need,Reviewed,Approved,Rejected,RepairDepth;
+        public string SourceRequestId="",PreviousId="",ReviewId="";
+        public CandidateBaseline Baseline;
+        public CandidateReport Candidate;
+        public string CandidateSpec="";
+        public bool CandidatePrevious;
+        public int Version=1;
+        public bool AutoRepairStarted;
+        public int Need,Reviewed,Approved,Rejected,RepairDepth,SelectionFirst,SelectionLast;
         public int FinalNeed,FinalPass;
         public List<string> FinalDone=new List<string>();
-        [ScriptIgnore] public bool FinalReady {get{return FinalNeed<=0||(FinalDone.Count>=FinalNeed&&FinalPass==FinalNeed);}}
+        public List<string> FinalIds=new List<string>();
+        public void RequireFinal(IEnumerable<Agent> reviewers){
+            FinalIds=reviewers.Where(a=>a.FinalApprover).Select(a=>a.Id).Distinct().ToList();
+            FinalNeed=FinalIds.Count;
+        }
+        [ScriptIgnore] public bool FinalReady {get{return FinalIds!=null&&FinalDone!=null&&FinalNeed>=0&&
+            FinalNeed==FinalIds.Distinct().Count()&&FinalNeed==FinalDone.Distinct().Count()&&FinalPass==FinalNeed&&
+            FinalIds.All(id=>!String.IsNullOrEmpty(id)&&FinalDone.Contains(id));}}
         public List<Edit> Edits=new List<Edit>();
         public void AddReview(string author,string text,bool isFinal=false,string agentId=""){
             string verdict=Util.ReviewVerdict(text);
@@ -224,6 +254,20 @@ namespace PairDesk {
     public class DeltaRow {public int Old,New;public string Op,Text;}
     public class WorkspaceState {
         public string Path="",Current="";
+        public int ProjectSchema;
+        public string CurrentTask="",ProjectDraft="";
+        public string IndependentReview="";
+        public List<Attachment> ProjectSelection;
+        public bool DiscussOnly;
+        public List<ProjectTask> ProjectTasks=new List<ProjectTask>();
+        public List<ProjectRule> Rules=new List<ProjectRule>();
+        public List<ProjectDecision> Decisions=new List<ProjectDecision>();
+        public List<WorkStep> Work=new List<WorkStep>();
+        public string WorkDraft="";
+        public bool PlanningWork;
+        // Older workspaces have no page preference and reopen their last conversation.
+        public string Page="chat",ReportId="",ReviewScope="unstaged";
+        public List<ReviewReport> Reviews=new List<ReviewReport>();
         public List<Room> Rooms=new List<Room>();
         public List<Change> Changes=new List<Change>();
         public bool OfferedImport=false;
@@ -233,11 +277,18 @@ namespace PairDesk {
         public List<UsageEntry> Usage=new List<UsageEntry>();
         public string TestCommand="";
         public bool AutoTest=false,AutoRepair=false;
+        public bool CandidateStrict;
         public int TestTimeout=180,RunTokenBudget=200000,VersionSeq;
         public List<BoardItem> Board=new List<BoardItem>();
+        public bool GitCheckpoints;
+        public List<GitPoint> Checkpoints=new List<GitPoint>();
     }
     public sealed class TestReport {
-        public string Command="",Status="passed",Output="",Summary="";
+        public bool Redacted;
+        public string Command="",Status="unverified",Output="",Summary="";
+        public string ResultLabel(){
+            return Status=="passed"?"通过":Status=="failed"?"失败":Status=="stopped"?"已停止":"未验证";
+        }
         public int ExitCode;
         public long Milliseconds;
     }
